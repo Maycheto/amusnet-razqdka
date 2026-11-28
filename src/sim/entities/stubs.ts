@@ -30,7 +30,6 @@ export class StubEntity implements Entity {
 
 export function createStubs(): Entity[] {
   return [
-    new StubEntity('granny', [GEO.W_S, GEO.LSW], 'idle', 'dl'), // W
     new StubEntity('boy', BOY_START, 'walk', 'dr'),
     new StubEntity('dog', DOG.PATH[0], 'sit', 'dl'), // DOG_START
   ];

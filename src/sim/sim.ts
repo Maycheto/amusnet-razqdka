@@ -6,6 +6,7 @@ import { Light } from './entities/light';
 import { P1 } from './entities/p1';
 import { P2 } from './entities/p2';
 import { Tree } from './entities/tree';
+import { Granny } from './entities/granny';
 import { createStubs } from './entities/stubs';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
 
@@ -59,7 +60,7 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of [new Tree(), new P1(), new Bus(), this.lightEntity, new P2(), ...createStubs()]) {
+    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new P2(), ...createStubs()]) {
       this.entities.set(e.id, e);
     }
 

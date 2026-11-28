@@ -62,6 +62,11 @@ export class P1 implements Entity {
     return this.pos;
   }
 
+  // R6: дали вече е пуснал P1_UNDER_WINDOW. Бабата чете това.
+  get underWindow(): boolean {
+    return this.underWindowFired;
+  }
+
   // Временно минава в друго състояние за seconds сек. После се връща в
   // предишното (обикновено walk) от същото място по пътя.
   // Прилага се в началото на следващия update на p1, с неговото lt, така че
