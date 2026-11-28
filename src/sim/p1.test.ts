@@ -74,3 +74,25 @@ describe('Човек 1 и дървото (R5)', () => {
     expect(Math.abs(t - 8.8)).toBeLessThanOrEqual(0.05);
   });
 });
+
+describe('P1_MISSED_BUS (R4)', () => {
+  const missed = (holds: Parameters<typeof simulate>[0]) =>
+    simulate(holds).filter((e) => e.type === 'P1_MISSED_BUS').map((e) => e.t);
+
+  it('нормално пускане → няма', () => {
+    expect(missed([])).toEqual([]);
+  });
+
+  // Автобусът тръгва на 20.5, докато p1 още пресича; стига STOP по-късно.
+  it('автобусът тръгва без p1 → веднъж, тик след BUS_DEPARTS, а не при стигане на STOP', () => {
+    const events = simulate([{ id: 'p1', start: 12, dur: 3 }]);
+    const t = events.filter((e) => e.type === 'P1_MISSED_BUS').map((e) => e.t);
+    const departs = events.find((e) => e.type === 'BUS_DEPARTS')!.t;
+    expect(t).toHaveLength(1);
+    expect(t[0]).toBeCloseTo(departs + 1 / 60, 9);
+  });
+
+  it('срещата и p1 2 сек. от 12 → пак само веднъж', () => {
+    expect(missed([{ id: 'p1', start: 12, dur: 2 }])).toHaveLength(1);
+  });
+});
