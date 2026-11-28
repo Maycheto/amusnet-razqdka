@@ -10,7 +10,7 @@ import { P2 } from './entities/p2';
 import { Tree } from './entities/tree';
 import { Granny } from './entities/granny';
 import { Dog } from './entities/dog';
-import { createStubs } from './entities/stubs';
+import { Boy } from './entities/boy';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
 
 // Раздел 5.3: редът на обновяване в един тик.
@@ -63,7 +63,7 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new Dog(), new P2(), new Cars(), ...createStubs()]) {
+    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new Dog(), new P2(), new Cars(), new Boy()]) {
       this.entities.set(e.id, e);
     }
 
