@@ -9,6 +9,7 @@ import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from 
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
 import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { holdRingProgress, HoldInput } from '../holdInput';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
 import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
@@ -76,6 +77,9 @@ export class StreetScene extends Phaser.Scene {
 
   // Натрупаните звезди от всички пускания (раздел 2.1).
   private readonly starStore = new StarStore();
+
+  // Текущото задържане: свършва само при пускане на бутона на мишката (където и да е).
+  private readonly holdInput = new HoldInput();
 
   constructor() {
     super('StreetScene');
@@ -192,8 +196,14 @@ export class StreetScene extends Phaser.Scene {
       kb.on('keydown-D', () => this.toggleDebug());
     }
 
-    // Pointer leaves game window -> release any active hold
-    this.input.on('gameout', () => this.releaseHolds());
+    // Задържането свършва само при пускане на бутона: върху играта или извън нея.
+    // Излизането на мишката от елемента или от прозореца на играта не го спира.
+    this.input.on('pointerup', () => this.releaseHolds());
+    this.input.on('pointerupoutside', () => this.releaseHolds());
+    // Без фокус (Alt+Tab) pointerup може да не дойде.
+    const onBlur = () => this.releaseHolds();
+    window.addEventListener('blur', onBlur);
+    this.events.once('shutdown', () => window.removeEventListener('blur', onBlur));
 
     // Initial render pass
     this.syncScene(this.sim.state());
@@ -337,13 +347,9 @@ export class StreetScene extends Phaser.Scene {
       const activeId = ent.id as ActiveId;
 
       targetObj.on('pointerdown', () => {
-        this.sim.beginHold(activeId);
-      });
-      targetObj.on('pointerup', () => {
-        this.sim.endHold(activeId);
+        this.holdInput.press(this.sim, activeId);
       });
       targetObj.on('pointerout', () => {
-        this.sim.endHold(activeId);
         sprite.clearTint();
       });
       targetObj.on('pointerover', () => {
@@ -440,7 +446,7 @@ export class StreetScene extends Phaser.Scene {
     // 5. HoldRing gauge
     if (rec.ring) {
       const hh = ((meta?.frameHeight ?? 64) * scale) / 2;
-      rec.ring.update(pos.x, pos.y, hh, ent.holdProgress ?? 0, ent.frozen);
+      rec.ring.update(pos.x, pos.y, hh, holdRingProgress(ent), true);
     }
   }
 
@@ -479,9 +485,7 @@ export class StreetScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   // Пуска задържането, ако има такова (dur по правилото от раздел 2.2).
   private releaseHolds(): void {
-    for (const id of ACTIVE_IDS) {
-      this.sim.endHold(id as ActiveId);
-    }
+    this.holdInput.release(this.sim);
   }
 
   // "Hi" само по време на срещата (виж meetBubble.ts). При пауза стои, при ×2 изчезва по-бързо.
