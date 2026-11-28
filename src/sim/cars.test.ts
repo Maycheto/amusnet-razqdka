@@ -3,6 +3,7 @@ import { CAR, DT, GEO } from './config';
 import { toRoad } from './geometry';
 import { runSim, Sim } from './sim';
 import { Cars } from './entities/cars';
+import { crosswalkBlocked } from './entities/p1';
 import type { SimContext } from './entities/entity';
 import type { EntityView, SimEvent } from './types';
 
@@ -86,10 +87,14 @@ describe('коли (раздел 5.1, R10, без задържания)', () => 
 });
 
 
-// Тестов helper: Cars с изкуствен SimContext, само с подадените коли и неподвижна пречка.
-function runCars(ids: string[], obstacle: { lane: 'D' | 'U'; s: number }, tEnd: number) {
+// Тестов helper: Cars с изкуствен SimContext, само с подадените коли.
+// obstacle(cars) казва къде е пречката в този тик (или null).
+type TestObstacle = { lane: 'D' | 'U'; s: number } | null;
+
+function runCars(ids: string[], obstacle: TestObstacle | ((cars: Cars) => TestObstacle), tEnd: number, onTick?: (cars: Cars) => void) {
   const cars = new Cars();
   cars.list.splice(0, cars.list.length, ...cars.list.filter((c) => ids.includes(c.id)));
+  const at = typeof obstacle === 'function' ? obstacle : () => obstacle;
   const events: SimEvent[] = [];
   let tick = 0;
   const ctx: SimContext = {
@@ -101,9 +106,15 @@ function runCars(ids: string[], obstacle: { lane: 'D' | 'U'; s: number }, tEnd: 
     emit: (type, id) => events.push({ t: tick * DT, type, id: id as SimEvent['id'] }),
     get: () => undefined,
     spawn: () => {},
-    obstaclesInLane: (lane) => (lane === obstacle.lane ? [{ id: 'dog', s: obstacle.s }] : []),
+    obstaclesInLane: (lane) => {
+      const o = at(cars);
+      return o && o.lane === lane ? [{ id: 'dog', s: o.s }] : [];
+    },
   };
-  for (; tick * DT < tEnd; tick++) cars.update(ctx);
+  for (; tick * DT < tEnd; tick++) {
+    cars.update(ctx);
+    onTick?.(cars);
+  }
   return { cars, events };
 }
 
@@ -128,25 +139,16 @@ describe('пречка в лентата (R10, изкуствен сценари
   });
 
   it('пречката се появява на 20 px пред D3 → EMERGENCY_BRAKE и пак не я удря', () => {
-    const cars = new Cars();
-    cars.list.splice(0, cars.list.length, ...cars.list.filter((c) => c.id === 'D3'));
-    const d3 = cars.get('D3')!;
-    const events: SimEvent[] = [];
     let obstacleS: number | null = null;
-    const ctx = {
-      t: 0, tick: 0, light: 'green' as const,
-      lt: () => 0, isFrozen: () => false,
-      emit: (type: SimEvent['type'], id?: SimEvent['id']) => events.push({ t: 0, type, id }),
-      get: () => undefined, spawn: () => {},
-      obstaclesInLane: (lane: 'D' | 'U') => (lane === 'D' && obstacleS !== null ? [{ id: 'p1' as const, s: obstacleS }] : []),
-    } satisfies SimContext;
-    for (let i = 0; i < 1500; i++) {
-      if (obstacleS === null && d3.front > 400) obstacleS = d3.front + 20;
-      cars.update(ctx);
-      if (obstacleS !== null) expect(d3.front).toBeLessThanOrEqual(obstacleS);
-    }
+    const appear = (cars: Cars): TestObstacle => {
+      if (obstacleS === null && cars.get('D3')!.front > 400) obstacleS = cars.get('D3')!.front + 20;
+      return obstacleS === null ? null : { lane: 'D', s: obstacleS };
+    };
+    const { cars, events } = runCars(['D3'], appear, 25, (c) => {
+      if (obstacleS !== null) expect(c.get('D3')!.front).toBeLessThanOrEqual(obstacleS);
+    });
     expect(events.filter((e) => e.type === 'EMERGENCY_BRAKE' && e.id === 'D3')).toHaveLength(1);
-    expect(d3.v).toBe(0);
+    expect(cars.get('D3')!.v).toBe(0);
   });
 });
 
@@ -155,5 +157,84 @@ describe('нормално пускане без EMERGENCY_BRAKE и CAR_HONKS', 
     const events = runSim([]).events;
     expect(events.some((e) => e.type === 'EMERGENCY_BRAKE')).toBe(false);
     expect(events.some((e) => e.type === 'CAR_HONKS')).toBe(false);
+  });
+});
+
+describe('катастрофа (R11, изкуствен сценарий)', () => {
+  // D4 е 120 px зад D3 (раздел 5.1): от предницата ѝ до задницата на D3 има 50 px < CRASH_GAP.
+  it('пречка изскача пред D3 → EMERGENCY_BRAKE, D4 се блъсква → CRASH, двете с v 0 до края', () => {
+    let obstacleS: number | null = null;
+    let crashedAt: { d3: number; d4: number } | null = null;
+    const appear = (cars: Cars): TestObstacle => {
+      if (obstacleS === null && cars.get('D3')!.front > 400) obstacleS = cars.get('D3')!.front + 20;
+      return obstacleS === null ? null : { lane: 'D', s: obstacleS };
+    };
+    const { cars, events } = runCars(['D3', 'D4'], appear, 30, (c) => {
+      const d3 = c.get('D3')!;
+      const d4 = c.get('D4')!;
+      if (!crashedAt && d3.state === 'crashed') crashedAt = { d3: d3.front, d4: d4.front };
+      if (crashedAt) {
+        // Завинаги: на място и с v 0.
+        expect([d3.state, d4.state]).toEqual(['crashed', 'crashed']);
+        expect([d3.v, d4.v]).toEqual([0, 0]);
+        expect([d3.front, d4.front]).toEqual([crashedAt.d3, crashedAt.d4]);
+      }
+    });
+    const types = events.map((e) => e.type);
+    expect(types.filter((t) => t === 'EMERGENCY_BRAKE')).toHaveLength(1);
+    expect(types.filter((t) => t === 'CRASH')).toHaveLength(1);
+    expect(types.indexOf('EMERGENCY_BRAKE')).toBeLessThan(types.indexOf('CRASH'));
+    expect(cars.crashed).toBe(true);
+    expect(crashedAt).not.toBeNull();
+  });
+
+  it('D4 далеч зад D3 → EMERGENCY_BRAKE без CRASH', () => {
+    let obstacleS: number | null = null;
+    const appear = (cars: Cars): TestObstacle => {
+      if (obstacleS === null && cars.get('D3')!.front > 400) obstacleS = cars.get('D3')!.front + 20;
+      return obstacleS === null ? null : { lane: 'D', s: obstacleS };
+    };
+    // Само D3 и U1 (друга лента): няма кой да я блъсне.
+    const { cars, events } = runCars(['D3', 'U1'], appear, 30);
+    expect(events.some((e) => e.type === 'EMERGENCY_BRAKE')).toBe(true);
+    expect(events.some((e) => e.type === 'CRASH')).toBe(false);
+    expect(cars.crashed).toBe(false);
+  });
+
+  it('колите зад катастрофата спират (лентата е блокирана)', () => {
+    let obstacleS: number | null = null;
+    const appear = (cars: Cars): TestObstacle => {
+      if (obstacleS === null && cars.get('D1')!.front > 400) obstacleS = cars.get('D1')!.front + 20;
+      return obstacleS === null ? null : { lane: 'D', s: obstacleS };
+    };
+    // D1 и D2 катастрофират, D3 и D4 идват по-късно и спират зад тях.
+    const { cars } = runCars(['D1', 'D2', 'D3', 'D4'], appear, 30);
+    const [d1, d2, d3, d4] = ['D1', 'D2', 'D3', 'D4'].map((id) => cars.get(id as never)!);
+    expect([d1.state, d2.state]).toEqual(['crashed', 'crashed']);
+    expect(d3.v).toBe(0);
+    expect(d2.front - CAR.LEN - d3.front).toBeGreaterThanOrEqual(CAR.FOLLOW_GAP - 1e-6);
+    expect(d3.front - CAR.LEN - d4.front).toBeGreaterThanOrEqual(CAR.FOLLOW_GAP - 1e-6);
+  });
+});
+
+describe('crosswalkBlocked (R3)', () => {
+  function blockedWith(front: number, state: 'crashed' | 'drive'): boolean {
+    const cars = new Cars();
+    const d1 = cars.get('D1')!;
+    Object.assign(d1, { front, state, v: 0 });
+    const ctx = { get: (id: string) => (id === 'cars' ? cars : undefined) } as unknown as SimContext;
+    return crosswalkBlocked(ctx);
+  }
+
+  it('катастрофирала кола върху s 651–679 → блокирано', () => {
+    expect(blockedWith(690, 'crashed')).toBe(true); // тяло 620–690
+    expect(blockedWith(651, 'crashed')).toBe(true); // предницата точно на ръба
+    expect(blockedWith(749, 'crashed')).toBe(true); // задницата на 679
+  });
+
+  it('извън пътеката или некатастрофирала → не е блокирано', () => {
+    expect(blockedWith(640, 'crashed')).toBe(false);
+    expect(blockedWith(760, 'crashed')).toBe(false);
+    expect(blockedWith(690, 'drive')).toBe(false);
   });
 });

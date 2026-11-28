@@ -119,7 +119,11 @@ export class Sim implements SimApi {
       light: this.lightEntity.color,
       entities: [...this.entities.values()].flatMap((e) => e.view()).map((v) => this.withHold(v)),
       holds: this.holds.map((h) => this.toHold(h)),
-      stars: { hair: this.cup()?.hitP1 ?? false, crash: false, meet: this.met },
+      stars: {
+        hair: this.cup()?.hitP1 ?? false,
+        crash: (this.entities.get('cars') as Cars | undefined)?.crashed ?? false,
+        meet: this.met,
+      },
       canHold: this.canHold(),
     };
   }

@@ -1,8 +1,9 @@
 // Човек 1 (спецификация, раздел 4.2). Машина на състоянията, която чете само lt('p1').
-import { GEO, GRANNY, P1 as CFG, TREE } from '../config';
+import { CAR, GEO, GRANNY, P1 as CFG, TREE } from '../config';
 import { dirFromMove, pointAt, toScreen, type Path, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
 import type { Bus } from './bus';
+import type { Cars } from './cars';
 import type { Entity, SimContext } from './entity';
 import type { Tree } from './tree';
 
@@ -24,11 +25,18 @@ const ANIM: Record<P1State, string> = {
 // lt е tick / 60 и разликите могат да излязат 0.49999999 вместо 0.5.
 const EPS = 1e-9;
 
-// R3: някоя кола стои върху пешеходната пътека.
-// TODO be/06: истинската проверка по колите.
+// R3: катастрофирала кола заема част от пешеходната пътека (s 651–679).
+const CW_BLOCK: readonly [number, number] = [GEO.CW_S - 14, GEO.CW_S + 14];
+
 export function crosswalkBlocked(ctx: SimContext): boolean {
-  void ctx;
-  return false;
+  const cars = ctx.get<Cars>('cars');
+  if (!cars) return false;
+  return cars.list.some((c) => {
+    if (c.state !== 'crashed') return false;
+    // Тялото е от предницата назад по посоката на лентата.
+    const rear = c.lane === 'D' ? c.front - CAR.LEN : c.front + CAR.LEN;
+    return Math.max(c.front, rear) >= CW_BLOCK[0] && Math.min(c.front, rear) <= CW_BLOCK[1];
+  });
 }
 
 export class P1 implements Entity {
@@ -44,6 +52,7 @@ export class P1 implements Entity {
   private pos: RoadPoint = { s: CFG.PATH1[0][0], q: CFG.PATH1[0][1] };
   private dir: Dir = 'dl';
   private underWindowFired = false;
+  private blockedFired = false;
 
   // R5: дали вече е видял дървото паднало, дали го е ударило и дали го е прескочил.
   private treeSeenDown = false;
@@ -128,7 +137,13 @@ export class P1 implements Entity {
         break;
       case 'wait_light':
         // R3: тръгва само при червено за колите и празна пътека. Започнал ли е, довършва.
-        if (ctx.light === 'red' && !crosswalkBlocked(ctx)) {
+        // Катастрофата е завинаги, така че блокиран p1 чака до края.
+        if (crosswalkBlocked(ctx)) {
+          if (!this.blockedFired) {
+            this.blockedFired = true;
+            ctx.emit('P1_BLOCKED_BY_CAR', this.id);
+          }
+        } else if (ctx.light === 'red') {
           this.path = CFG.PATH2;
           this.d = 0;
           this.enter('walk', lt);

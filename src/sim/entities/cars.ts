@@ -62,6 +62,9 @@ export class Cars implements Entity {
     emergency: false,
   }));
 
+  // R11: имало ли е катастрофа (★ crash).
+  crashed = false;
+
   // R10: CAR_HONKS веднъж за всяка двойка кола и пречка.
   private readonly honked = new Set<string>();
 
@@ -129,7 +132,10 @@ export class Cars implements Entity {
     const active = limits.filter((l) => l.active);
     const need = Math.max(0, ...active.map((l) => needDecel(car.v, l.v, l.d)));
     const emergency = need > CAR.DEC + EPS && car.v > CAR.CRASH_V;
-    if (emergency && !car.emergency) ctx.emit('EMERGENCY_BRAKE', car.id);
+    if (emergency && !car.emergency) {
+      ctx.emit('EMERGENCY_BRAKE', car.id);
+      if (this.checkCrash(car, ctx)) return;
+    }
     car.emergency = emergency;
     const decel = Math.min(need, emergency ? CAR.EDEC : CAR.DEC);
 
@@ -148,6 +154,28 @@ export class Cars implements Entity {
     car.front += sign * step;
     // Спряла заради ограничение (на линията, зад друга, пред пречка) също е 'brake'.
     car.state = decel > 0 || (active.length > 0 && car.v === 0) ? 'brake' : 'drive';
+  }
+
+  // R11: в тика, в който car започва аварийно спиране, колата зад нея е по-близо от
+  // CRASH_GAP (предница → задница) и кара над CRASH_V → CRASH. Двете спират завинаги.
+  private checkCrash(car: Car, ctx: SimContext): boolean {
+    const sign = SIGN[car.lane];
+    const rear = car.front - sign * CAR.LEN;
+    let back: Car | undefined;
+    for (const o of this.list) {
+      if (o === car || o.lane !== car.lane || o.state === 'crashed') continue;
+      if ((car.front - o.front) * sign <= 0) continue; // не е зад нея
+      if (!back || (o.front - back.front) * sign > 0) back = o;
+    }
+    if (!back || (rear - back.front) * sign >= CAR.CRASH_GAP || back.v <= CAR.CRASH_V) return false;
+    for (const c of [car, back]) {
+      c.state = 'crashed';
+      c.v = 0;
+      c.emergency = false;
+    }
+    this.crashed = true;
+    ctx.emit('CRASH', car.id);
+    return true;
   }
 
   // Най-близкото превозно средство отпред в същата лента. Автобусът е в лента U.
