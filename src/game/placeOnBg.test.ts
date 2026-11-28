@@ -4,13 +4,8 @@ import bgAnchors from '../../public/assets/bg-anchors.json';
 import { GRANNY } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityId, EntityView, Hold, SimState } from '../sim/types';
-import { p1BenchProgress, placeOnBg, simToBg, W_BG, type PlaceCtx, type Point } from './bgTransform';
-
-const TPS = 60;
-
-function find(state: SimState, id: EntityId): EntityView | undefined {
-  return state.entities.find((e) => e.id === id);
-}
+import { placeOnBg, simToBg, W_BG, type Point } from './bgTransform';
+import { find, runLikeScene as run } from './testUtil';
 
 function view(state: SimState, id: EntityId): EntityView {
   return find(state, id)!;
@@ -18,26 +13,6 @@ function view(state: SimState, id: EntityId): EntityView {
 
 function dist(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-// Пуска Sim тик по тик като сцената: пази t на CUP_DROP и латча p1PassedJ.
-function* run(holds: Hold[] = []) {
-  const sim = new Sim();
-  const ctx: PlaceCtx = { p1PassedJ: false };
-  for (let tick = 0; tick <= 30 * TPS; tick++) {
-    for (const h of holds) {
-      if (tick === Math.round(h.start * TPS)) sim.beginHold(h.id);
-      if (tick === Math.round((h.start + h.dur) * TPS)) sim.endHold(h.id);
-    }
-    if (tick > 0) sim.step();
-    const events = sim.drainEvents();
-    const drop = events.find((e) => e.type === 'CUP_DROP');
-    if (drop) ctx.cupDropT = drop.t;
-    const state = sim.state();
-    const p1 = view(state, 'p1');
-    if (!ctx.p1PassedJ && p1BenchProgress(p1) >= 1) ctx.p1PassedJ = true;
-    yield { tick, state, events, ctx };
-  }
 }
 
 describe('placeOnBg', () => {

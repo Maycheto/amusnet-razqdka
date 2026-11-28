@@ -5,10 +5,12 @@
 // ============================================================
 
 import Phaser from 'phaser';
-import type { ActiveId, EntityId, EntityView, SimApi, SimState } from '../../sim/types';
+import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
 import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
+import { StarStore } from '../StarStore';
 import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
@@ -70,6 +72,10 @@ export class StreetScene extends Phaser.Scene {
 
   // Hi speech bubble for Meet event
   private hiBubble!: Phaser.GameObjects.Sprite;
+  private meetBubble: MeetBubble = 'off';
+
+  // Натрупаните звезди от всички пускания (раздел 2.1).
+  private readonly starStore = new StarStore();
 
   constructor() {
     super('StreetScene');
@@ -187,11 +193,7 @@ export class StreetScene extends Phaser.Scene {
     }
 
     // Pointer leaves game window -> release any active hold
-    this.input.on('gameout', () => {
-      for (const id of ACTIVE_IDS) {
-        this.sim.endHold(id as ActiveId);
-      }
-    });
+    this.input.on('gameout', () => this.releaseHolds());
 
     // Initial render pass
     this.syncScene(this.sim.state());
@@ -224,9 +226,6 @@ export class StreetScene extends Phaser.Scene {
 
       for (const ev of events) {
         if (ev.type === 'CUP_DROP') this.placeCtx.cupDropT = ev.t;
-        if (ev.type === 'MEET') {
-          this.hiBubble.setPosition(885, 110).setVisible(true);
-        }
       }
     }
 
@@ -235,14 +234,18 @@ export class StreetScene extends Phaser.Scene {
 
     // 3. Render all entities
     this.syncScene(state);
+    this.updateHiBubble(events, state);
 
     // 4. Update UI
     this.timeline.update(state.t, state.holds);
-    this.starsPanel.update(state.stars);
+    this.starsPanel.update(this.starStore.add(state.stars));
 
     // 5. Check game completion at t = 30s
     if (state.t >= 30.0 && !this.endContainer.visible) {
-      this.showEndScreen(state);
+      this.releaseHolds();
+      this.meetBubble = 'off';
+      this.hiBubble.setVisible(false);
+      this.showEndScreen();
     }
   }
 
@@ -474,7 +477,23 @@ export class StreetScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   // Hotkeys & Actions
   // ---------------------------------------------------------------------------
+  // Пуска задържането, ако има такова (dur по правилото от раздел 2.2).
+  private releaseHolds(): void {
+    for (const id of ACTIVE_IDS) {
+      this.sim.endHold(id as ActiveId);
+    }
+  }
+
+  // "Hi" само по време на срещата (виж meetBubble.ts). При пауза стои, при ×2 изчезва по-бързо.
+  private updateHiBubble(events: SimEvent[], state: SimState): void {
+    this.meetBubble = nextMeetBubble(this.meetBubble, events, state);
+    const pos = this.meetBubble === 'off' ? null : meetBubblePos(state, this.placeCtx);
+    if (pos) this.hiBubble.setPosition(pos.x, pos.y);
+    this.hiBubble.setVisible(pos !== null);
+  }
+
   private restartGame(): void {
+    this.releaseHolds();
     for (const rec of this.records.values()) {
       this.destroyRecord(rec);
     }
@@ -488,11 +507,13 @@ export class StreetScene extends Phaser.Scene {
 
     this.timeline.reset();
     this.eventLog.reset();
-    this.starsPanel.update({ hair: false, crash: false, meet: false });
+    // Звездите не се нулират (раздел 2.1).
+    this.starsPanel.update(this.starStore.stars);
     this.pauseBanner.setVisible(false);
     this.speedBanner.setVisible(false);
     this.endContainer.setVisible(false);
     this.hiBubble.setVisible(false);
+    this.meetBubble = 'off';
     this.placeCtx = { p1PassedJ: false };
 
     this.syncScene(this.sim.state());
@@ -646,11 +667,9 @@ export class StreetScene extends Phaser.Scene {
     this.endContainer.add([modalBg, title, this.endStarsText, this.endSummaryText, btnBg, btnText, hitArea]);
   }
 
-  private showEndScreen(state: SimState): void {
-    let starCount = 0;
-    if (state.stars.hair) starCount++;
-    if (state.stars.crash) starCount++;
-    if (state.stars.meet) starCount++;
+  // Показва натрупаните звезди от всички пускания, не само от това.
+  private showEndScreen(): void {
+    const starCount = this.starStore.count;
 
     this.endStarsText.setText(`Stars Earned: ${starCount} / 3`);
 
