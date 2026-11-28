@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MockSim } from './mockSim';
 import { Sim } from './sim';
 
 describe('Sim', () => {
@@ -17,6 +18,14 @@ describe('Sim', () => {
   it('state().entities съдържа p1, tree, granny, bus, p2, dog и boy', () => {
     const ids = new Sim().state().entities.map((e) => e.id);
     expect(ids).toEqual(expect.arrayContaining(['p1', 'tree', 'granny', 'bus', 'p2', 'dog', 'boy']));
+  });
+
+  it('активните елементи в state() са същите като в MockSim', () => {
+    const active = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog']);
+    const ids = (s: { state(): { entities: { id: string }[] } }) =>
+      s.state().entities.map((e) => e.id).filter((id) => active.has(id)).sort();
+    expect(ids(new Sim())).toEqual(ids(new MockSim()));
+    expect(ids(new Sim())).toEqual([...active].sort());
   });
 
   it('drainEvents() на празна опашка връща []', () => {
