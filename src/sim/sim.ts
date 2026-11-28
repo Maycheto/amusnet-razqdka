@@ -177,6 +177,42 @@ export class Sim implements SimApi {
   }
 }
 
+// Пуска цялата симулация с даден списък задържания и връща Sim и всички събития.
+// beginHold се вика в тика, в който t достига hold.start, а endHold точно
+// hold.dur секунди по-късно, така че dur излиза същото.
+export function runSim(holds: Hold[], tEnd = T_END): { sim: Sim; events: SimEvent[] } {
+  const sim = new Sim({ maxHolds: holds.length || 1 });
+  const plan = [...holds]
+    .sort((a, b) => a.start - b.start)
+    .map((h) => ({ id: h.id, begin: Math.round(h.start * TPS), end: Math.round((h.start + h.dur) * TPS) }));
+  const endTick = Math.min(TICKS_END, Math.round(tEnd * TPS));
+  const events: SimEvent[] = [];
+
+  let next = 0;
+  let pending: (typeof plan)[number] | undefined;
+  for (let tick = 0; tick <= endTick; tick++) {
+    // Първо пускаме, после натискаме: следващото задържане може да започне в тика, в който свършва предишното.
+    if (pending && tick === pending.end) {
+      sim.endHold(pending.id);
+      pending = undefined;
+    }
+    if (next < plan.length && tick === plan[next].begin) {
+      if (!sim.beginHold(plan[next].id)) {
+        throw new Error(`simulate: beginHold('${plan[next].id}') на t=${tick / TPS} не е позволен`);
+      }
+      pending = plan[next++];
+    }
+    events.push(...sim.drainEvents());
+    if (tick < endTick) sim.step();
+  }
+  return { sim, events };
+}
+
+// Раздел 9.1: за тестове и повторения (раздел 7.3).
+export function simulate(holds: Hold[], tEnd = T_END): SimEvent[] {
+  return runSim(holds, tEnd).events;
+}
+
 function isActive(id: EntityId): id is ActiveId {
   return (ACTIVE_IDS as readonly EntityId[]).includes(id);
 }
