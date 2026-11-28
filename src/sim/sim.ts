@@ -2,6 +2,7 @@
 import { CARS, DT, MEET_R, P1 as P1_CFG, T_END } from './config';
 import type { Entity, SimContext } from './entities/entity';
 import { Bus } from './entities/bus';
+import type { Cup } from './entities/cup';
 import { Light } from './entities/light';
 import { P1 } from './entities/p1';
 import { P2 } from './entities/p2';
@@ -74,6 +75,7 @@ export class Sim implements SimApi {
       isFrozen: (id) => this.isFrozen(id),
       emit: (type, id) => this.emit(type, id),
       get: <T extends Entity>(id: EntityId) => this.entities.get(id) as T | undefined,
+      spawn: (e) => { this.entities.set(e.id, e); },
     };
   }
 
@@ -117,7 +119,7 @@ export class Sim implements SimApi {
       light: this.lightEntity.color,
       entities: [...this.entities.values()].flatMap((e) => e.view()).map((v) => this.withHold(v)),
       holds: this.holds.map((h) => this.toHold(h)),
-      stars: { hair: false, crash: false, meet: this.met },
+      stars: { hair: this.cup()?.hitP1 ?? false, crash: false, meet: this.met },
       canHold: this.canHold(),
     };
   }
@@ -200,6 +202,10 @@ export class Sim implements SimApi {
       p1.interrupt('meet_talk', P1_CFG.TALK);
       p2.talk(P1_CFG.TALK);
     }
+  }
+
+  private cup(): Cup | undefined {
+    return this.entities.get('cup') as Cup | undefined;
   }
 
   private emit(type: EventType, id?: EntityId): void {

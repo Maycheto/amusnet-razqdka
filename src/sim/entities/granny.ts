@@ -2,6 +2,7 @@
 import { GEO, GRANNY } from '../config';
 import { toScreen } from '../geometry';
 import type { EntityView } from '../types';
+import { Cup } from './cup';
 import type { Entity, SimContext } from './entity';
 import type { P1 } from './p1';
 
@@ -38,7 +39,7 @@ export class Granny implements Entity {
     if (this.state === 'lean' && lt - this.leanStart >= GRANNY.LEAN - EPS) {
       this.state = 'dropped';
       ctx.emit('CUP_DROP', this.id);
-      // TODO комит 4: тук се създава чашата.
+      ctx.spawn(new Cup(ctx.t));
     }
   }
 

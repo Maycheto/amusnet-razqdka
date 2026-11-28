@@ -16,6 +16,8 @@ export interface SimContext {
   emit(type: EventType, id?: EntityId): void;
   // Друг обект в сцената, или undefined, ако го няма (например чашата преди да падне).
   get<T extends Entity>(id: EntityId): T | undefined;
+  // Добавя нов обект в сцената (чашата, локвата). Обновява се от следващия му слот в UPDATE_ORDER.
+  spawn(entity: Entity): void;
 }
 
 // Един обект в симулацията. Не знае нищо за спрайтове.

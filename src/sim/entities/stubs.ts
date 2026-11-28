@@ -1,7 +1,7 @@
 // Временни обекти, които стоят неподвижно на началната си точка.
 // Ще ги заменяме един по един с истинските.
 import { DOG, GEO } from '../config';
-import { toScreen } from '../geometry';
+import { toScreen, type RoadPoint } from '../geometry';
 import type { Dir, EntityId, EntityView } from '../types';
 import type { Entity } from './entity';
 
@@ -21,6 +21,10 @@ export class StubEntity implements Entity {
   ) {}
 
   update(): void {}
+
+  get position(): RoadPoint {
+    return { s: this.at[0], q: this.at[1] };
+  }
 
   view(): EntityView {
     const { x, y } = toScreen({ s: this.at[0], q: this.at[1] });
