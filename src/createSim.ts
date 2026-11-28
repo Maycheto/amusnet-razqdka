@@ -4,7 +4,7 @@ import { Sim, type SimOptions } from './sim/sim';
 import type { SimApi } from './sim/types';
 
 // VITE_USE_MOCK_SIM=false → истинската Sim, иначе (true или липсва) → MockSim.
-// MockSim игнорира опциите.
-export function createSim(opts?: Pick<SimOptions, 'holdsEnabled'>): SimApi {
+// holdsEnabled и maxHolds стигат до Sim; MockSim ги игнорира.
+export function createSim(opts?: Pick<SimOptions, 'holdsEnabled' | 'maxHolds'>): SimApi {
   return import.meta.env.VITE_USE_MOCK_SIM === 'false' ? new Sim(opts) : new MockSim();
 }

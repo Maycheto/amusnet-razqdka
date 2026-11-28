@@ -11,6 +11,7 @@ import anchors from '../../../public/assets/anchors.json';
 import { hiddenBehindBuilding, p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
+import { MAX_HOLDS } from '../holds';
 import { entityDepth } from '../depth';
 import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
@@ -157,7 +158,7 @@ export class StreetScene extends Phaser.Scene {
     this.computeFrameRects();
 
     // 4. Първото пускане е само за гледане (раздел 2.1).
-    this.sim = createSim({ holdsEnabled: false });
+    this.sim = createSim({ holdsEnabled: false, maxHolds: MAX_HOLDS });
 
     // 5. Initialise UI
     this.timeline = new Timeline(this);
@@ -549,8 +550,8 @@ export class StreetScene extends Phaser.Scene {
     }
     this.records.clear();
 
-    // Всяко следващо пускане (R или бутонът на екрана "Край") е със задържане.
-    this.sim = createSim({ holdsEnabled: true });
+    // Всяко следващо пускане (R или бутонът на екрана "Край") е с до MAX_HOLDS задържания.
+    this.sim = createSim({ holdsEnabled: true, maxHolds: MAX_HOLDS });
     this.accumulator = 0;
     this.isPaused = false;
     this.speedMultiplier = 1;
