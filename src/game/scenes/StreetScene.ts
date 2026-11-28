@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
-import { p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
 import { entityLook, TINT_FROZEN } from '../look';
@@ -23,6 +23,16 @@ import { Timeline } from '../ui/Timeline';
 
 const FIXED_DT = 1000 / 60; // 60 ticks per simulated second
 const ACTIVE_IDS = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog']);
+// Debug (D): q на симулацията → линия на фона. walk: през walkQ (пешеходци), иначе roadQ.
+const DEBUG_ROAD_LINES = [
+  { q: 115, walk: false, color: 0x94a3b8 }, // ляв бордюр
+  { q: 185, walk: false, color: 0x10b981 }, // лента D
+  { q: 240, walk: false, color: 0xffffff }, // ос
+  { q: 295, walk: false, color: 0x06b6d4 }, // лента U
+  { q: 365, walk: false, color: 0x94a3b8 }, // десен бордюр
+  { q: 115, walk: true, color: 0xf472b6 }, // среда на левия тротоар
+  { q: 400, walk: true, color: 0xf472b6 }, // среда на десния тротоар
+];
 // Запас около непрозрачната част на кадъра за клик и hover, в px на екрана.
 const HIT_PAD = 6;
 
@@ -402,8 +412,8 @@ export class StreetScene extends Phaser.Scene {
 
     // 3. Rotation (vehicles tilted clockwise to match road slope, tree topples, ball rolls)
     if (isVehicle(ent.id)) {
-      rec.sprite.setAngle(vehicleAngle(ent.id));
-      rec.placeholder?.setAngle(vehicleAngle(ent.id));
+      rec.sprite.setAngle(vehicleAngle(ent));
+      rec.placeholder?.setAngle(vehicleAngle(ent));
     } else if (pos.angle !== undefined) {
       rec.sprite.setAngle(pos.angle);
       rec.placeholder?.setAngle(pos.angle);
@@ -579,37 +589,11 @@ export class StreetScene extends Phaser.Scene {
 
     if (!this.showDebug) return;
 
-    // Calibrated Road Lanes on bg.png (1280x720):
-    // 1. Left sidewalk curb: (312, 0) -> (967, 720)
-    // 2. Lane D center (green): (397, 0) -> (1052, 720)
-    // 3. Center dashed line: (482, 0) -> (1137, 720)
-    // 4. Lane U center (cyan): (567, 0) -> (1222, 720)
-    // 5. Right sidewalk curb: (652, 0) -> (1307, 720)
-    const lanes = [
-      { x0: 312, x1: 967, color: 0x94a3b8, name: 'Left Curb' },
-      { x0: 397, x1: 1052, color: 0x10b981, name: 'Lane D Center' },
-      { x0: 482, x1: 1137, color: 0xffffff, dashed: true, name: 'Center Dashed Line' },
-      { x0: 567, x1: 1222, color: 0x06b6d4, name: 'Lane U Center' },
-      { x0: 652, x1: 1307, color: 0x94a3b8, name: 'Right Curb' },
-    ];
-
-    for (const lane of lanes) {
-      this.debugGfx.lineStyle(2, lane.color, 0.75);
-      if (lane.dashed) {
-        const steps = 30;
-        for (let i = 0; i < steps; i += 2) {
-          const t0 = i / steps;
-          const t1 = (i + 1) / steps;
-          this.debugGfx.lineBetween(
-            Phaser.Math.Linear(lane.x0, lane.x1, t0),
-            720 * t0,
-            Phaser.Math.Linear(lane.x0, lane.x1, t1),
-            720 * t1
-          );
-        }
-      } else {
-        this.debugGfx.lineBetween(lane.x0, 0, lane.x1, 720);
-      }
+    // Линиите на пътя през перспективната корекция (roadQ): бордюри, ленти, ос;
+    // и средите на тротоарите, по които вървят пешеходците (walkQ).
+    for (const line of DEBUG_ROAD_LINES) {
+      this.debugGfx.lineStyle(2, line.color, 0.8);
+      this.debugGfx.strokePoints(roadLine(line.q, line.walk).map((p) => new Phaser.Math.Vector2(p.x, p.y)), false);
     }
 
     // Опорните точки на симулацията (anchors.json) след simToBg, в зелено.

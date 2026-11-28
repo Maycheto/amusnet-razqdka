@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUS, CAR, CARS, DT } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityView } from '../sim/types';
-import { LANE_DEG, PX_PER_S, placeOnBg, simToBg, vehicleCenter } from './bgTransform';
+import { laneDegAt, PX_PER_S, placeOnBg, roadQ, roadToBg, vehicleCenter } from './bgTransform';
 import { VEHICLE_SCALE } from './render';
 import { vehicleAngle, vehicleSpriteScale, vehicleVisibleLen } from './vehicles';
 
@@ -47,7 +47,8 @@ describe('превозни средства', () => {
   });
 
   it('рисува се центърът: предница минус LEN/2 по посоката на лентата', () => {
-    const at = (s: number, q: number) => simToBg((s + q) / Math.SQRT2, (s - q) / Math.SQRT2);
+    // През перспективната корекция (roadQ), както всичко на пътя.
+    const at = (s: number, q: number) => roadToBg(s, roadQ(s, q));
     expect(vehicleCenter(car('D1', 700, 185))).not.toBeNull();
     const state = new Sim().state();
     const ctx = { p1PassedJ: false };
@@ -62,10 +63,27 @@ describe('превозни средства', () => {
     }
   });
 
-  it('ъгъл по спрайт: колите ~12°, автобусът ~19° (колелата успоредни на десния бордюр, 42.2°)', () => {
-    expect(vehicleAngle('D1')).toBeCloseTo(LANE_DEG - 36, 9);
-    expect(vehicleAngle('U1')).toBeCloseTo(vehicleAngle('D1'), 9);
-    // Колелата на автобуса в спрайта са под 23.2°.
-    expect(23.2 + vehicleAngle('bus')).toBeCloseTo(42.2, 0);
+  // Колите изглеждат както преди перспективата: завъртане ~12° (тогава 48.0° − 36°).
+  it.each([0, 200, 440, 480, 535, 600, 665, 750, 880, 1000, 1300])('ъгъл по лентата при s = %i: колите на 12° ± 2.5°', (s) => {
+    expect(Math.abs(vehicleAngle(car('D1', s + CAR.LEN / 2, 185)) - 12)).toBeLessThanOrEqual(2);
+    expect(Math.abs(vehicleAngle(car('U1', s - CAR.LEN / 2, 295)) - 12)).toBeLessThanOrEqual(2.5);
+  });
+
+  it('ъгълът е производната на поставянето от задницата до предницата', () => {
+    const v = car('D1', 700, 185);
+    const c = vehicleCenter(v)!;
+    const rear = roadToBg(c.s - CAR.LEN / 2, roadQ(c.s - CAR.LEN / 2, c.q));
+    const front = roadToBg(c.s + CAR.LEN / 2, roadQ(c.s + CAR.LEN / 2, c.q));
+    const deg = (Math.atan2(front.y - rear.y, front.x - rear.x) * 180) / Math.PI;
+    expect(vehicleAngle(v) + 36).toBeCloseTo(deg, 9);
+    expect(laneDegAt(c.s, c.q, CAR.LEN / 2)).toBeCloseTo(deg, 9);
+  });
+
+  it('спрелият автобус: линията на колелата (23.2° в спрайта) е успоредна на десния бордюр (~42.2° на фона)', () => {
+    const bus = car('bus', 470, 295); // предницата на BUS_DOCK
+    const c = vehicleCenter(bus)!;
+    const wheels = 23.2 + vehicleAngle(bus);
+    expect(wheels).toBeCloseTo(laneDegAt(c.s, 365, BUS.LEN / 2), 9);
+    expect(Math.abs(wheels - 42.2)).toBeLessThan(1);
   });
 });

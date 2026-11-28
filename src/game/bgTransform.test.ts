@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import bgAnchors from '../../public/assets/bg-anchors.json';
 import anchors from '../../public/assets/anchors.json';
-import { BG_AFFINE, BG_FIT_IDS, LANE_DEG, simToBg } from './bgTransform';
+import { BG_AFFINE, BG_FIT_IDS, ROAD_TABLE, roadQ, roadToBg, simToBg, walkQ } from './bgTransform';
 
 const MAX_ERR = 45;
 
@@ -53,10 +53,48 @@ describe('simToBg', () => {
     const p = simToBg(sim.x, sim.y);
     expect(Math.hypot(p.x - bg.x, p.y - bg.y)).toBeLessThan(MAX_ERR);
   });
+});
 
-  it('лентите след трансформацията са успоредни на нарисуваните (до 1°)', () => {
-    const { LANE_D_START: s, LANE_D_END: e } = bgAnchors;
-    const painted = (Math.atan2(e.y - s.y, e.x - s.x) * 180) / Math.PI;
-    expect(Math.abs(LANE_DEG - painted)).toBeLessThan(1);
+describe('перспектива (roadQ, walkQ)', () => {
+  it.each(ROAD_TABLE)('s = $s: колите в лента D (q 185) и U (q 295) са между нарисуваните линии', ({ s, C, R }) => {
+    const d = roadQ(s, 185);
+    const u = roadQ(s, 295);
+    expect(d).toBeGreaterThan(115);
+    expect(d).toBeLessThan(C);
+    expect(u).toBeGreaterThan(C);
+    expect(u).toBeLessThan(R);
+    // И върху фона: центърът на лентата D е между левия бордюр и оста по едно и също s.
+    const [l, c, r] = [115, 240, 365].map((q) => roadToBg(s, roadQ(s, q)));
+    const pd = roadToBg(s, d);
+    const pu = roadToBg(s, u);
+    expect(pd.x).toBeGreaterThan(l.x);
+    expect(pd.x).toBeLessThan(c.x);
+    expect(pu.x).toBeGreaterThan(c.x);
+    expect(pu.x).toBeLessThan(r.x);
+  });
+
+  it('roadQ минава през (115 → 115), (240 → C), (365 → R) и отмества успоредно извън тях', () => {
+    for (const { s, C, R } of ROAD_TABLE) {
+      expect(roadQ(s, 115)).toBeCloseTo(115, 9);
+      expect(roadQ(s, 240)).toBeCloseTo(C, 9);
+      expect(roadQ(s, 365)).toBeCloseTo(R, 9);
+      expect(roadQ(s, 60)).toBeCloseTo(60, 9);
+      expect(roadQ(s, 400)).toBeCloseTo(R + 35, 9);
+    }
+    // Извън таблицата: константа.
+    expect(roadQ(100, 240)).toBeCloseTo(ROAD_TABLE[0].C, 9);
+    expect(roadQ(2000, 365)).toBeCloseTo(ROAD_TABLE[ROAD_TABLE.length - 1].R, 9);
+  });
+
+  it('walkQ: ляв тротоар q − 35, десен M(s), на пътя roadQ, без скок на бордюрите', () => {
+    for (const { s, M } of ROAD_TABLE) {
+      expect(walkQ(s, 115)).toBeCloseTo(80, 9);
+      expect(walkQ(s, 60)).toBeCloseTo(25, 9);
+      expect(walkQ(s, 372)).toBeCloseTo(M, 9);
+      expect(walkQ(s, 200)).toBeCloseTo(roadQ(s, 200), 9);
+      for (const q of [115, 150, 335, 365]) {
+        expect(Math.abs(walkQ(s, q + 1e-6) - walkQ(s, q - 1e-6))).toBeLessThan(1e-3);
+      }
+    }
   });
 });

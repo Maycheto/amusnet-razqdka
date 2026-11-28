@@ -2,7 +2,7 @@
 // Без Phaser, за да върви тестът в node.
 import bgAnchors from '../../public/assets/bg-anchors.json';
 import anchors from '../../public/assets/anchors.json';
-import { BUS, CAR, GRANNY } from '../sim/config';
+import { BUS, CAR, GEO, GRANNY } from '../sim/config';
 import type { EntityView, SimState } from '../sim/types';
 
 export interface Point {
@@ -27,26 +27,115 @@ export function simToBg(x: number, y: number): Point {
   return { x: a * x + b * y + c, y: d * x + e * y + f };
 }
 
-// Посоката на лентите след трансформацията, в градуси (y надолу, по часовника).
-// В симулацията оста s е (1, 1) на екрана, т.е. 45°. Тук е ~48°.
-export const LANE_DEG = (Math.atan2(BG_AFFINE.d + BG_AFFINE.e, BG_AFFINE.a + BG_AFFINE.b) * 180) / Math.PI;
-
 // Колко px на фона е една единица s (по лентата).
 export const PX_PER_S = Math.hypot(BG_AFFINE.a + BG_AFFINE.b, BG_AFFINE.d + BG_AFFINE.e) / Math.SQRT2;
+
+// ---------------------------------------------------------------------------
+// Перспектива. Фонът е нарисуван в перспектива: левият бордюр е ~48.5°, разделителната линия ~45°
+// (с чупка от ~16 единици при пешеходната пътека), десният бордюр ~42–43°, а лентите след simToBg са
+// под 48°. Затова q се коригира по таблица, измерена на bg.png по профил напречно на пътя при всяко s
+// (q в координатите на симулацията):
+//   C — нарисуваната разделителна линия. При 440 и 535 горната права, при 880 долната; при 665 е
+//       пешеходната пътека без ивици, затова средата между двете прави.
+//   R — вътрешният ръб на десния тротоар (черният контур на бордюра).
+//   M — средата на десния тротоар (между R и външния му ръб).
+// Левият бордюр съвпада с q = 115 по цялата дължина. Между редовете линейно по s, извън тях константа.
+// ---------------------------------------------------------------------------
+export const ROAD_TABLE = [
+  { s: 440, C: 257.5, R: 363.9, M: 395.9 },
+  { s: 535, C: 261.3, R: 371.7, M: 405.1 },
+  { s: 665, C: 258.5, R: 381.6, M: 415.1 },
+  { s: 880, C: 258.7, R: 394.8, M: 429.4 },
+] as const;
+
+const LEFT = GEO.LSW; // 115, левият бордюр
+const AXIS = GEO.LANE_D[1]; // 240, оста на пътя
+const RIGHT = GEO.RSW; // 365, десният бордюр
+// Пешеходците отляво вървят по средата на нарисувания ляв тротоар (q ≈ 45…115).
+const LEFT_WALK_DQ = 35;
+// Плавен преход само на бордюрите: 115…150 отляво, 335…365 отдясно. По-тесен преход свива
+// разстоянието от средата на тротоара до лентата ~3 пъти и кучето „подскача“ на бордюра.
+const CURB_BLEND_L = 35;
+const CURB_BLEND_R = 30;
+
+function mix(a: number, b: number, k: number): number {
+  return a + (b - a) * k;
+}
+
+export function roadAt(s: number): { C: number; R: number; M: number } {
+  const t = ROAD_TABLE;
+  if (s <= t[0].s) return t[0];
+  for (let i = 1; i < t.length; i++) {
+    if (s > t[i].s) continue;
+    const k = (s - t[i - 1].s) / (t[i].s - t[i - 1].s);
+    return { C: mix(t[i - 1].C, t[i].C, k), R: mix(t[i - 1].R, t[i].R, k), M: mix(t[i - 1].M, t[i].M, k) };
+  }
+  return t[t.length - 1];
+}
+
+// За всички елементи (и колите, и автобуса): частично линейна по q през (115 → 115), (240 → C(s)),
+// (365 → R(s)); извън [115, 365] се отмества успоредно. Така лентите следват нарисуваните линии.
+export function roadQ(s: number, q: number): number {
+  const { C, R } = roadAt(s);
+  if (q <= LEFT) return q;
+  if (q <= AXIS) return mix(LEFT, C, (q - LEFT) / (AXIS - LEFT));
+  if (q <= RIGHT) return mix(C, R, (q - AXIS) / (RIGHT - AXIS));
+  return R + (q - RIGHT);
+}
+
+// Само за пешеходците (p1, p2, boy, dog, ball и локвата): на пътя е roadQ, за да са в същите ленти
+// като колите; по левия тротоар q − 35, по десния средата му M(s); плавен преход само на бордюра.
+export function walkQ(s: number, q: number): number {
+  if (q <= LEFT) return q - LEFT_WALK_DQ;
+  if (q < LEFT + CURB_BLEND_L) {
+    return mix(LEFT - LEFT_WALK_DQ, roadQ(s, LEFT + CURB_BLEND_L), (q - LEFT) / CURB_BLEND_L);
+  }
+  if (q <= RIGHT - CURB_BLEND_R) return roadQ(s, q);
+  if (q < RIGHT) return mix(roadQ(s, RIGHT - CURB_BLEND_R), roadAt(s).M, (q - (RIGHT - CURB_BLEND_R)) / CURB_BLEND_R);
+  return roadAt(s).M;
+}
+
+export interface RoadPoint {
+  s: number;
+  q: number;
+}
+
+// Раздел 3.1: s = (x + y)/√2, q = (x − y)/√2 и обратно.
+export function toRoad(p: Point): RoadPoint {
+  return { s: (p.x + p.y) / Math.SQRT2, q: (p.x - p.y) / Math.SQRT2 };
+}
+
+export function roadToBg(s: number, q: number): Point {
+  return simToBg((s + q) / Math.SQRT2, (s - q) / Math.SQRT2);
+}
+
+// Посоката на лентата (към +s) на фона в точката (s, q), в градуси: числена производна на поставянето,
+// централна разлика със стъпка h. За превозно средство h = LEN/2 (от задницата до предницата), иначе
+// при всеки ред на ROAD_TABLE ъгълът подскача с 2–3°.
+export function laneDegAt(s: number, q: number, h = 1): number {
+  const a = roadToBg(s - h, roadQ(s - h, q));
+  const b = roadToBg(s + h, roadQ(s + h, q));
+  return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+}
+
+// Линия q = const на фона (за debug режима): през roadQ или, за пешеходци, през walkQ.
+export function roadLine(q: number, walk: boolean, s0 = -200, s1 = 1600, step = 20): Point[] {
+  const out: Point[] = [];
+  for (let s = s0; s <= s1; s += step) out.push(roadToBg(s, walk ? walkQ(s, q) : roadQ(s, q)));
+  return out;
+}
 
 // Превозните средства: view.x, view.y е предницата. В лента D карат към +s, в U (U1 и автобусът) към −s.
 const VEHICLE_DIR: Partial<Record<EntityView['id'], 1 | -1>> = {
   D0: 1, D1: 1, D2: 1, D3: 1, D4: 1, U1: -1, bus: -1,
 };
 
-// Средата между предницата и задницата (предница минус LEN по посоката на лентата), в sim координати.
-export function vehicleCenter(view: EntityView): Point | null {
+// Средата между предницата и задницата (предница минус LEN по посоката на лентата), в (s, q).
+export function vehicleCenter(view: EntityView): RoadPoint | null {
   const dir = VEHICLE_DIR[view.id];
   if (!dir) return null;
-  const half = (view.id === 'bus' ? BUS.LEN : CAR.LEN) / 2;
-  // Назад по s с half: (x, y) се местят с half/√2 по двете оси (раздел 3.1).
-  const d = (dir * half) / Math.SQRT2;
-  return { x: view.x - d, y: view.y - d };
+  const { s, q } = toRoad(view);
+  return { s: s - (dir * (view.id === 'bus' ? BUS.LEN : CAR.LEN)) / 2, q };
 }
 
 // Елементи, които се рисуват спрямо фона, а не там, където ги слага симулацията.
@@ -61,17 +150,20 @@ export interface Placed extends Point {
   angle?: number;
 }
 
+const WALKERS = new Set<EntityView['id']>(['p1', 'p2', 'boy', 'dog', 'ball', 'puddle']);
+
 // Точна екранна точка на симулацията от (s, q) в anchors.json (раздел 3.1).
 // x и y там са закръглени, а p1 трябва да е точно върху отсечката BENCH→J.
-function simPoint(id: 'BENCH' | 'J' | 'W'): Point {
+function simPoint(id: 'BENCH' | 'J'): Point {
   const { s, q } = anchors[id];
   return { x: (s + q) / Math.SQRT2, y: (s - q) / Math.SQRT2 };
 }
 
 const BENCH = simPoint('BENCH');
 const J = simPoint('J');
-export const W_BG = simToBg(simPoint('W').x, simPoint('W').y);
-const J_BG = simToBg(J.x, J.y);
+// W (чашата и локвата) и J (краят на пътя от пейката) минават през walkQ като пешеходците.
+export const W_BG = roadToBg(anchors.W.s, walkQ(anchors.W.s, anchors.W.q));
+const J_BG = roadToBg(anchors.J.s, walkQ(anchors.J.s, anchors.J.q));
 // Колко px над правата прозорец → W се издига чашата в началото на полета.
 const CUP_ARC_RISE = 20;
 // Чашата тръгва от ръцете на бабата: толкова px над GRANNY_WINDOW (там са краката ѝ).
@@ -109,7 +201,7 @@ function cupArc(k: number): Point {
 
 export function placeOnBg(view: EntityView, state: SimState, ctx: PlaceCtx): Placed {
   const center = vehicleCenter(view);
-  if (center) return simToBg(center.x, center.y);
+  if (center) return roadToBg(center.s, roadQ(center.s, center.q));
   switch (view.id) {
     case 'granny': {
       const { x, y } = bgAnchors.GRANNY_WINDOW;
@@ -124,5 +216,7 @@ export function placeOnBg(view: EntityView, state: SimState, ctx: PlaceCtx): Pla
       if (!ctx.p1PassedJ) return lerp(bgAnchors.BENCH, J_BG, p1BenchProgress(view));
       break;
   }
-  return { ...simToBg(view.x, view.y), angle: view.angle };
+  const { s, q } = toRoad(view);
+  const q2 = WALKERS.has(view.id) ? walkQ(s, q) : roadQ(s, q);
+  return { ...roadToBg(s, q2), angle: view.angle };
 }

@@ -4,7 +4,7 @@ import bgAnchors from '../../public/assets/bg-anchors.json';
 import { GRANNY } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityId, EntityView, Hold, SimState } from '../sim/types';
-import { CUP_START, placeOnBg, simToBg, W_BG, type Point } from './bgTransform';
+import { CUP_START, placeOnBg, roadToBg, W_BG, walkQ, type Point } from './bgTransform';
 import { KIND_META } from './render';
 import { find, runLikeScene as run } from './testUtil';
 
@@ -36,7 +36,7 @@ describe('placeOnBg', () => {
     expect(bgAnchors.GRANNY_WINDOW.x + w / 2).toBeLessThanOrEqual(295);
   });
 
-  it('чашата е в ръцете на бабата при прогрес 0 и на simToBg(W) при 1, като първо се издига', () => {
+  it('чашата е в ръцете на бабата при прогрес 0 и на W (през walkQ) при 1, като първо се издига', () => {
     let checked = false;
     for (const { state, ctx } of run()) {
       const cup = find(state, 'cup');
@@ -49,8 +49,9 @@ describe('placeOnBg', () => {
       const end = at(ctx.cupDropT + GRANNY.CUP_FALL);
       expect(end.x).toBeCloseTo(W_BG.x, 6);
       expect(end.y).toBeCloseTo(W_BG.y, 6);
-      // W от anchors.json (закръглени x, y) е на под 1 px.
-      expect(dist(end, simToBg(anchors.W.x, anchors.W.y))).toBeLessThan(1);
+      // W е на левия тротоар като пешеходците: q − 35.
+      expect(dist(end, roadToBg(anchors.W.s, anchors.W.q - 35))).toBeLessThan(1e-6);
+      expect(W_BG).toEqual(roadToBg(anchors.W.s, walkQ(anchors.W.s, anchors.W.q)));
       expect(at(ctx.cupDropT + 0.1 * GRANNY.CUP_FALL).y).toBeLessThan(CUP_START.y);
       checked = true;
       break;
@@ -58,7 +59,7 @@ describe('placeOnBg', () => {
     expect(checked).toBe(true);
   });
 
-  it('локвата е на simToBg(W)', () => {
+  it('локвата е на W (през walkQ, там където стъпват p1 и момчето)', () => {
     let checked = false;
     for (const { state, ctx } of run()) {
       const puddle = find(state, 'puddle');
@@ -80,20 +81,47 @@ describe('placeOnBg', () => {
   });
 
   // p1 не попада точно на J (1 px на тик), затова латчът трябва да се хване и при прескачане.
-  it('p1 минава J веднъж и не скача по фона', () => {
+  // Иначе след J p1 би се плъзгал обратно към пейката (без скок, затова отделен тест).
+  it('p1 минава J веднъж (латчът се хваща)', () => {
     let passedAt = -1;
-    let prev: Point | null = null;
-    let maxStep = 0;
     for (const { tick, state, ctx } of run()) {
-      const p1 = view(state, 'p1');
-      if (!p1.visible) break; // качил се е в автобуса
+      if (!view(state, 'p1').visible) break; // качил се е в автобуса
       if (ctx.p1PassedJ && passedAt < 0) passedAt = tick;
-      const p = placeOnBg(p1, state, ctx);
-      if (prev) maxStep = Math.max(maxStep, dist(prev, p));
-      prev = p;
     }
     expect(passedAt).toBeGreaterThan(0);
-    // По BENCH→J p1 върви ~2.3 px на тик по фона, защото нарисуваната пейка е по-далеч.
-    expect(maxStep).toBeLessThan(3);
+  });
+});
+
+// Пешеходците не се телепортират: между два тика преместването на екрана е най-много
+// 2.5 × нормалната стъпка (медианата на ненулевите стъпки) + 1 px. Разтягането от перспективата е позволено.
+describe('пешеходци без скокове по фона', () => {
+  const WALKERS = ['p1', 'p2', 'boy', 'dog', 'ball'] as const;
+  it.each<[string, Hold[]]>([
+    ['нормално пускане', []],
+    ['★3: автобус 2 сек. от 6.0 (docs/solutions.md)', [{ id: 'bus', start: 6, dur: 2 }]],
+  ])('%s', (_, holds) => {
+    const steps = new Map<string, { tick: number; d: number }[]>(WALKERS.map((id) => [id, []]));
+    const prev = new Map<string, Point>();
+    for (const { tick, state, ctx } of run(holds)) {
+      for (const id of WALKERS) {
+        const v = find(state, id);
+        if (!v?.visible) {
+          prev.delete(id);
+          continue;
+        }
+        const p = placeOnBg(v, state, ctx);
+        const last = prev.get(id);
+        if (last) steps.get(id)!.push({ tick, d: dist(last, p) });
+        prev.set(id, p);
+      }
+    }
+    for (const id of WALKERS) {
+      const moving = steps.get(id)!.map((s) => s.d).filter((d) => d > 1e-6).sort((a, b) => a - b);
+      if (id !== 'ball') expect(moving.length).toBeGreaterThan(0);
+      if (moving.length === 0) continue;
+      const normal = moving[Math.floor(moving.length / 2)];
+      const worst = steps.get(id)!.reduce((m, s) => (s.d > m.d ? s : m));
+      expect(worst.d, `${id} на тик ${worst.tick}: ${worst.d.toFixed(2)} px, нормално ${normal.toFixed(2)}`).toBeLessThanOrEqual(2.5 * normal + 1);
+    }
   });
 });

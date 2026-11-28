@@ -14,11 +14,5 @@
   "LIGHT": { "x": 929, "y": 234, "desc": "Traffic light post on right tiled sidewalk" },
   "DOG_START": { "x": 892, "y": 190, "desc": "Dog initial position on right tiled sidewalk" },
   "P2_START": { "x": 1008, "y": 353, "desc": "Person 2 start on right tiled sidewalk" },
-  "P2_TOP": { "x": 746, "y": 64, "desc": "Person 2 phone call on upper right sidewalk" },
-  "LANE_D_START": { "x": 397, "y": 0, "desc": "Lane D center top" },
-  "LANE_D_END": { "x": 1052, "y": 720, "desc": "Lane D center bottom" },
-  "ROAD_CENTER_TOP": { "x": 482, "y": 0, "desc": "White dashed center line top" },
-  "ROAD_CENTER_BOTTOM": { "x": 1137, "y": 720, "desc": "White dashed center line bottom" },
-  "LANE_U_START": { "x": 1222, "y": 720, "desc": "Lane U center bottom" },
-  "LANE_U_END": { "x": 567, "y": 0, "desc": "Lane U center top" }
+  "P2_TOP": { "x": 746, "y": 64, "desc": "Person 2 phone call on upper right sidewalk" }
 }
