@@ -4,7 +4,8 @@ import bgAnchors from '../../public/assets/bg-anchors.json';
 import { GRANNY } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityId, EntityView, Hold, SimState } from '../sim/types';
-import { placeOnBg, simToBg, W_BG, type Point } from './bgTransform';
+import { CUP_START, placeOnBg, simToBg, W_BG, type Point } from './bgTransform';
+import { KIND_META } from './render';
 import { find, runLikeScene as run } from './testUtil';
 
 function view(state: SimState, id: EntityId): EntityView {
@@ -25,7 +26,17 @@ describe('placeOnBg', () => {
     },
   );
 
-  it('чашата е на прозореца при прогрес 0 и на simToBg(W) при 1, като първо се издига', () => {
+  it('бабата се побира в нарисувания отвор (x 228–295, y 88–158), долният ѝ край е на ръба', () => {
+    expect(bgAnchors.GRANNY_WINDOW).toMatchObject({ x: 262, y: 158 });
+    const h = KIND_META.granny.frameHeight * KIND_META.granny.scale;
+    const w = KIND_META.granny.frameWidth * KIND_META.granny.scale;
+    expect(h).toBeCloseTo(55, 0);
+    expect(bgAnchors.GRANNY_WINDOW.y - h).toBeGreaterThanOrEqual(88);
+    expect(bgAnchors.GRANNY_WINDOW.x - w / 2).toBeGreaterThanOrEqual(228);
+    expect(bgAnchors.GRANNY_WINDOW.x + w / 2).toBeLessThanOrEqual(295);
+  });
+
+  it('чашата е в ръцете на бабата при прогрес 0 и на simToBg(W) при 1, като първо се издига', () => {
     let checked = false;
     for (const { state, ctx } of run()) {
       const cup = find(state, 'cup');
@@ -33,13 +44,14 @@ describe('placeOnBg', () => {
       const at = (t: number) => placeOnBg(cup, { ...state, t }, ctx);
       const start = at(ctx.cupDropT);
       expect(start.x).toBeCloseTo(bgAnchors.GRANNY_WINDOW.x, 6);
-      expect(start.y).toBeCloseTo(bgAnchors.GRANNY_WINDOW.y, 6);
+      expect(start.y).toBeCloseTo(bgAnchors.GRANNY_WINDOW.y - 20, 6);
+      expect(start).toEqual(CUP_START);
       const end = at(ctx.cupDropT + GRANNY.CUP_FALL);
       expect(end.x).toBeCloseTo(W_BG.x, 6);
       expect(end.y).toBeCloseTo(W_BG.y, 6);
       // W от anchors.json (закръглени x, y) е на под 1 px.
       expect(dist(end, simToBg(anchors.W.x, anchors.W.y))).toBeLessThan(1);
-      expect(at(ctx.cupDropT + 0.1 * GRANNY.CUP_FALL).y).toBeLessThan(bgAnchors.GRANNY_WINDOW.y);
+      expect(at(ctx.cupDropT + 0.1 * GRANNY.CUP_FALL).y).toBeLessThan(CUP_START.y);
       checked = true;
       break;
     }

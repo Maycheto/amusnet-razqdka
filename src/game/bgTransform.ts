@@ -74,6 +74,9 @@ export const W_BG = simToBg(simPoint('W').x, simPoint('W').y);
 const J_BG = simToBg(J.x, J.y);
 // Колко px над правата прозорец → W се издига чашата в началото на полета.
 const CUP_ARC_RISE = 20;
+// Чашата тръгва от ръцете на бабата: толкова px над GRANNY_WINDOW (там са краката ѝ).
+export const CUP_HANDS_DY = 20;
+export const CUP_START: Point = { x: bgAnchors.GRANNY_WINDOW.x, y: bgAnchors.GRANNY_WINDOW.y - CUP_HANDS_DY };
 
 function lerp(a: Point, b: Point, k: number): Point {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
@@ -95,10 +98,10 @@ export function p1BenchProgress(view: Point): number {
   return off > 1e-6 ? 1 : k;
 }
 
-// Парабола от прозореца на бабата до W: x линейно, y като хвърлено тяло,
+// Парабола от ръцете на бабата до W: x линейно, y като хвърлено тяло,
 // което първо се издига с CUP_ARC_RISE px и после пада в W.
 function cupArc(k: number): Point {
-  const from = bgAnchors.GRANNY_WINDOW;
+  const from = CUP_START;
   const drop = W_BG.y - from.y;
   const c = drop + 2 * CUP_ARC_RISE + 2 * Math.sqrt(CUP_ARC_RISE * (drop + CUP_ARC_RISE));
   return { x: from.x + (W_BG.x - from.x) * k, y: from.y + (drop - c) * k + c * k * k };

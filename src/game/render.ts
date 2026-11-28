@@ -50,7 +50,8 @@ export const KIND_META: Record<string, KindMeta> = {
   p2: { frameWidth: 48, frameHeight: 64, placeholderColor: 0xec4899, isVehicle: false, defaultAnim: 'walk', scale: 2.4 },
   boy: { frameWidth: 40, frameHeight: 52, placeholderColor: 0x10b981, isVehicle: false, defaultAnim: 'walk', scale: 2.2 },
   dog: { frameWidth: 48, frameHeight: 40, placeholderColor: 0xf59e0b, isVehicle: false, defaultAnim: 'sit', scale: 2.3 },
-  granny: { frameWidth: 48, frameHeight: 48, placeholderColor: 0x8b5cf6, isVehicle: false, defaultAnim: 'idle', scale: 2.3 },
+  // 48 × 1.15 ≈ 55 px: побира се в нарисувания отвор на прозореца (~70 px).
+  granny: { frameWidth: 48, frameHeight: 48, placeholderColor: 0x8b5cf6, isVehicle: false, defaultAnim: 'idle', scale: 1.15 },
   tree: { frameWidth: 96, frameHeight: 110, placeholderColor: 0x15803d, isVehicle: false, defaultAnim: 'idle', scale: 2.1 },
   bus: { frameWidth: 200, frameHeight: 140, placeholderColor: 0xeab308, isVehicle: true, defaultAnim: 'drive', scale: 1.85 },
   D0: { frameWidth: 100, frameHeight: 72, placeholderColor: 0xef4444, isVehicle: true, defaultAnim: 'drive', scale: 1.8 },

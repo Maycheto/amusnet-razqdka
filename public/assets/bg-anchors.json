@@ -3,7 +3,7 @@
   "PARK_EXIT": { "x": 675, "y": 560, "desc": "Park path exit onto left sidewalk" },
   "TREE_BASE": { "x": 715, "y": 545, "desc": "Interactive tree trunk base" },
   "TREE_FALLEN": { "x": 915, "y": 525, "desc": "Tree falls onto Lane D street asphalt" },
-  "GRANNY_WINDOW": { "x": 262, "y": 205, "desc": "Dark open window sill on yellow building" },
+  "GRANNY_WINDOW": { "x": 262, "y": 158, "desc": "Middle of the bottom edge of the open window (granny stands here)" },
   "W": { "x": 485, "y": 325, "desc": "Sidewalk outside yellow building (coffee landing spot)" },
   "BOY_START": { "x": 60, "y": 395, "desc": "Boy start on tiled sidewalk" },
   "PARK_ENTRY": { "x": 765, "y": 590, "desc": "Park entry for boy" },
