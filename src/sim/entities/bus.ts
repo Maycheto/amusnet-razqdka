@@ -1,5 +1,5 @@
 // Автобусът (спецификация, раздел 4.5). Чете само lt('bus').
-import { BUS, GEO } from '../config';
+import { BUS, DT, GEO } from '../config';
 import { toScreen } from '../geometry';
 import type { EntityView } from '../types';
 import type { Entity, SimContext } from './entity';
@@ -27,15 +27,30 @@ export class Bus implements Entity {
   private state: BusState = 'drive';
   private front = START_S;
   private departLt = 0;
+  // Скоростта в последния тик (0, ако е спрял или замразен). Колите в лента U я четат.
+  private v = 0;
 
   get current(): BusState {
     return this.state;
   }
 
+  // Предницата по s. Задницата е front + BUS.LEN, защото лента U върви към намаляващо s.
+  get frontS(): number {
+    return this.front;
+  }
+
+  get speed(): number {
+    return this.v;
+  }
+
   update(ctx: SimContext): void {
     // R1: замразеният автобус не мърда и не пуска събития.
-    if (ctx.isFrozen(this.id)) return;
+    if (ctx.isFrozen(this.id)) {
+      this.v = 0;
+      return;
+    }
     const lt = ctx.lt(this.id);
+    const prevFront = this.front;
 
     switch (this.state) {
       case 'drive':
@@ -63,6 +78,7 @@ export class Bus implements Entity {
         this.front = GEO.BUS_DOCK_FRONT - BUS.V * (lt - this.departLt);
         break;
     }
+    this.v = (prevFront - this.front) / DT;
   }
 
   view(): EntityView {

@@ -1,6 +1,7 @@
 // Истинската симулация (раздели 2.2, 2.3, 5.3, 8.2). Засега без логика на обектите.
-import { CARS, DT, MEET_R, P1 as P1_CFG, T_END } from './config';
-import type { Entity, SimContext } from './entities/entity';
+import { DT, MEET_R, P1 as P1_CFG, T_END } from './config';
+import type { Entity, SimContext, SlotId } from './entities/entity';
+import { Cars } from './entities/cars';
 import { Bus } from './entities/bus';
 import type { Cup } from './entities/cup';
 import { Light } from './entities/light';
@@ -13,7 +14,7 @@ import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent,
 
 // Раздел 5.3: редът на обновяване в един тик.
 // ВНИМАНИЕ: смяната на реда променя резултатите (с по 1 кадър), а оттам и звездите.
-// 'bus' обновява и светофара. 'cars' са всички коли по реда в CARS. 'meet' е проверката за среща.
+// 'bus' обновява и светофара. 'cars' е един обект за всички коли. 'meet' е проверката за среща.
 export const UPDATE_ORDER = [
   'tree', 'granny', 'cup', 'p1', 'boy', 'ball', 'bus', 'dog', 'p2', 'cars', 'meet',
 ] as const;
@@ -45,7 +46,7 @@ interface HoldTicks {
 export class Sim implements SimApi {
   private tick = 0;
   private readonly lightEntity = new Light();
-  private readonly entities = new Map<EntityId, Entity>();
+  private readonly entities = new Map<SlotId, Entity>();
   // Локалното време на активните елементи (раздел 2.2), също в цели тикове.
   private readonly ltTick: Record<ActiveId, number> = {
     p1: 0, tree: 0, granny: 0, bus: 0, p2: 0, dog: 0,
@@ -61,7 +62,7 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new P2(), ...createStubs()]) {
+    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new P2(), new Cars(), ...createStubs()]) {
       this.entities.set(e.id, e);
     }
 
@@ -74,7 +75,7 @@ export class Sim implements SimApi {
       lt: (id) => this.lt(id),
       isFrozen: (id) => this.isFrozen(id),
       emit: (type, id) => this.emit(type, id),
-      get: <T extends Entity>(id: EntityId) => this.entities.get(id) as T | undefined,
+      get: <T extends Entity>(id: SlotId) => this.entities.get(id) as T | undefined,
       spawn: (e) => { this.entities.set(e.id, e); },
     };
   }
@@ -92,9 +93,7 @@ export class Sim implements SimApi {
     if (this.tick >= TICKS_END) return;
 
     for (const slot of UPDATE_ORDER) {
-      if (slot === 'cars') {
-        for (const c of CARS) this.entities.get(c.id)?.update(this.ctx);
-      } else if (slot === 'meet') {
+      if (slot === 'meet') {
         this.checkMeet();
       } else if (slot === 'bus') {
         // "автобус (и светофар)": светофарът веднага след автобуса, за да види clearedAt в същия тик.
