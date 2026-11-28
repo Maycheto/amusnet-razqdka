@@ -9,6 +9,7 @@ import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from 
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
 import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
@@ -22,7 +23,8 @@ const FIXED_DT = 1000 / 60; // 60 ticks per simulated second
 const ACTIVE_IDS = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog']);
 const TINT_FROZEN = 0x38bdf8;
 const TINT_HOVER = 0xfff08a;
-const HIT_PAD = 12;
+// Запас около непрозрачната част на кадъра за клик и hover, в px на екрана.
+const HIT_PAD = 6;
 // Завъртане на превозните средства: посоката на лентата върху фона минус оста им в спрайта.
 const VEHICLE_ANGLE = LANE_DEG - VEHICLE_SPRITE_AXIS_DEG;
 
@@ -32,6 +34,7 @@ interface SpriteRecord {
   placeholderLabel?: Phaser.GameObjects.Text;
   ring: HoldRing | null;
   id: EntityId;
+  frozen: boolean;
 }
 
 export class StreetScene extends Phaser.Scene {
@@ -45,6 +48,10 @@ export class StreetScene extends Phaser.Scene {
   // Sprite mapping
   private records = new Map<EntityId, SpriteRecord>();
   private loadedKeys = new Set<string>();
+  // Непрозрачният правоъгълник на всеки кадър по strip (за hit test-а).
+  private frameRects = new Map<string, (Rect | null)[]>();
+  // Активният елемент под мишката (за hover оцветяването).
+  private hovered: ActiveId | null = null;
 
   // UI Components
   private timeline!: Timeline;
@@ -138,6 +145,7 @@ export class StreetScene extends Phaser.Scene {
 
     // 3. Create sprite animations
     this.registerAnimations();
+    this.computeFrameRects();
 
     // 4. Първото пускане е само за гледане (раздел 2.1).
     this.sim = createSim({ holdsEnabled: false });
@@ -196,6 +204,14 @@ export class StreetScene extends Phaser.Scene {
       kb.on('keydown-D', () => this.toggleDebug());
     }
 
+    // Клик и hover: собствен hit test по непрозрачната част на текущия кадър.
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (over.length > 0) return; // бутонът на екрана "Край"
+      const id = this.hitAt(p.x, p.y);
+      if (id) this.holdInput.press(this.sim, id);
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.refreshHover(p.x, p.y));
+
     // Задържането свършва само при пускане на бутона: върху играта или извън нея.
     // Излизането на мишката от елемента или от прозореца на играта не го спира.
     this.input.on('pointerup', () => this.releaseHolds());
@@ -244,6 +260,8 @@ export class StreetScene extends Phaser.Scene {
 
     // 3. Render all entities
     this.syncScene(state);
+    // Героят се мести и под неподвижна мишка.
+    this.refreshHover(this.input.activePointer.x, this.input.activePointer.y);
     this.updateHiBubble(events, state);
 
     // 4. Update UI
@@ -333,35 +351,9 @@ export class StreetScene extends Phaser.Scene {
       sprite = this.add.sprite(x, y, '__MISSING').setOrigin(0.5, 1).setVisible(false);
     }
 
-    // Interactivity: active entities only
-    if (isActive) {
-      const targetObj: Phaser.GameObjects.GameObject = placeholder ?? sprite;
-      const hw = meta.frameWidth * scale;
-      const hh = meta.frameHeight * scale;
-
-      targetObj.setInteractive(
-        new Phaser.Geom.Rectangle(-hw / 2 - HIT_PAD, -hh - HIT_PAD, hw + HIT_PAD * 2, hh + HIT_PAD * 2),
-        Phaser.Geom.Rectangle.Contains
-      );
-
-      const activeId = ent.id as ActiveId;
-
-      targetObj.on('pointerdown', () => {
-        this.holdInput.press(this.sim, activeId);
-      });
-      targetObj.on('pointerout', () => {
-        sprite.clearTint();
-      });
-      targetObj.on('pointerover', () => {
-        if (!ent.frozen) {
-          sprite.setTint(TINT_HOVER);
-        }
-      });
-    }
-
     const ring = isActive ? new HoldRing(this) : null;
 
-    return { sprite, placeholder, placeholderLabel, ring, id: ent.id };
+    return { sprite, placeholder, placeholderLabel, ring, id: ent.id, frozen: ent.frozen };
   }
 
   private updateRecord(rec: SpriteRecord, ent: EntityView, pos: Placed, canHold: boolean): void {
@@ -435,19 +427,80 @@ export class StreetScene extends Phaser.Scene {
       rec.sprite.setAlpha(1.0);
     }
 
-    // Tint for Frozen
-    if (ent.frozen) {
-      rec.sprite.setTint(TINT_FROZEN);
-      rec.placeholder?.setFillStyle(TINT_FROZEN, 0.9);
-    } else {
-      rec.sprite.clearTint();
-    }
+    // Tint for Frozen / hover
+    rec.frozen = ent.frozen;
+    this.applyTint(rec);
 
     // 5. HoldRing gauge
     if (rec.ring) {
       const hh = ((meta?.frameHeight ?? 64) * scale) / 2;
       rec.ring.update(pos.x, pos.y, hh, holdRingProgress(ent), true);
     }
+  }
+
+  private applyTint(rec: SpriteRecord): void {
+    if (rec.frozen) {
+      rec.sprite.setTint(TINT_FROZEN);
+      rec.placeholder?.setFillStyle(TINT_FROZEN, 0.9);
+    } else if (this.hovered === rec.id) {
+      rec.sprite.setTint(TINT_HOVER);
+    } else {
+      rec.sprite.clearTint();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hit test: точката в локални координати на спрайта (позиция, scale, origin, ъгъл; flip ръчно)
+  // срещу непрозрачния правоъгълник на ТЕКУЩИЯ кадър + HIT_PAD. Така зоната следва героя.
+  // ---------------------------------------------------------------------------
+  private computeFrameRects(): void {
+    for (const strip of AVAILABLE_STRIPS) {
+      if (!this.textures.exists(strip.key)) continue;
+      const img = this.textures.get(strip.key).getSourceImage();
+      if (!(img instanceof HTMLImageElement || img instanceof HTMLCanvasElement)) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) continue;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height);
+      this.frameRects.set(strip.key, frameBounds(data, img.width, img.height, strip.frameWidth, strip.frameHeight));
+    }
+  }
+
+  private hitAt(x: number, y: number): ActiveId | null {
+    const cands: HitCandidate<ActiveId>[] = [];
+    for (const rec of this.records.values()) {
+      if (!ACTIVE_IDS.has(rec.id)) continue;
+      const obj = rec.placeholder ?? rec.sprite;
+      const local = obj.getLocalPoint(x, y);
+      let bounds: Rect | null;
+      if (rec.placeholder) {
+        bounds = { x: 0, y: 0, w: rec.placeholder.width, h: rec.placeholder.height };
+      } else {
+        const frame = Number(rec.sprite.frame.name);
+        bounds = this.frameRects.get(rec.sprite.texture.key)?.[Number.isFinite(frame) ? frame : 0] ?? null;
+        // getLocalPoint не отчита flipX: огледалният кадър е обърнат по ширината си.
+        if (rec.sprite.flipX) local.x = rec.sprite.frame.width - local.x;
+      }
+      cands.push({
+        id: rec.id as ActiveId,
+        visible: obj.visible,
+        depth: obj.depth,
+        local,
+        bounds,
+        pad: HIT_PAD / Math.abs(obj.scaleX),
+      });
+    }
+    return pickHit(cands);
+  }
+
+  private refreshHover(x: number, y: number): void {
+    const id = this.hitAt(x, y);
+    if (id === this.hovered) return;
+    this.hovered = id;
+    for (const rec of this.records.values()) this.applyTint(rec);
   }
 
   private destroyRecord(rec: SpriteRecord): void {
