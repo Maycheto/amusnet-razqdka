@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
-import { p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { hiddenBehindBuilding, p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
 import { entityLook, TINT_FROZEN } from '../look';
@@ -296,9 +296,10 @@ export class StreetScene extends Phaser.Scene {
 
     for (const ent of state.entities) {
       if (!ent.visible) continue;
+      const pos = placeOnBg(ent, state, this.placeCtx);
+      if (hiddenBehindBuilding(ent.id, pos)) continue; // момчето зад блока в началото
       activeOnScreen.add(ent.id);
 
-      const pos = placeOnBg(ent, state, this.placeCtx);
       let record = this.records.get(ent.id);
       if (!record) {
         record = this.createRecord(ent, pos);

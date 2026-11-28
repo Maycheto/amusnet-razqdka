@@ -220,3 +220,24 @@ export function placeOnBg(view: EntityView, state: SimState, ctx: PlaceCtx): Pla
   const q2 = WALKERS.has(view.id) ? walkQ(s, q) : roadQ(s, q);
   return { ...roadToBg(s, q2), angle: view.angle };
 }
+
+// Блокът горе вляво на фона (1280x720): дясната стена е при x = 446, основата слиза наляво.
+export const BUILDING_POLY: readonly Point[] = [
+  { x: 0, y: 0 }, { x: 446, y: 0 }, { x: 446, y: 253 }, { x: 195, y: 288 }, { x: 0, y: 346 },
+];
+
+export function insidePolygon(p: Point, poly: readonly Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+  }
+  return inside;
+}
+
+// Момчето тръгва горе вляво, където е нарисувана сградата. Той (и топката, ако е при него) не се
+// вижда, докато точката на краката му (след placeOnBg) е вътре в блока.
+export function hiddenBehindBuilding(id: EntityView['id'], placed: Point): boolean {
+  return (id === 'boy' || id === 'ball') && insidePolygon(placed, BUILDING_POLY);
+}

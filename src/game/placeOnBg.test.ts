@@ -4,7 +4,7 @@ import bgAnchors from '../../public/assets/bg-anchors.json';
 import { GRANNY } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityId, EntityView, Hold, SimState } from '../sim/types';
-import { CUP_START, placeOnBg, roadToBg, W_BG, walkQ, type Point } from './bgTransform';
+import { BUILDING_POLY, CUP_START, hiddenBehindBuilding, insidePolygon, placeOnBg, roadToBg, W_BG, walkQ, type Point } from './bgTransform';
 import { KIND_META } from './render';
 import { find, runLikeScene as run } from './testUtil';
 
@@ -123,5 +123,35 @@ describe('пешеходци без скокове по фона', () => {
       const worst = steps.get(id)!.reduce((m, s) => (s.d > m.d ? s : m));
       expect(worst.d, `${id} на тик ${worst.tick}: ${worst.d.toFixed(2)} px, нормално ${normal.toFixed(2)}`).toBeLessThanOrEqual(2.5 * normal + 1);
     }
+  });
+});
+
+describe('момчето зад блока', () => {
+  // Първата секунда, в която момчето се вижда (при нормално пускане).
+  function revealT(): { hiddenAt: number[]; reveal: number } {
+    const hiddenAt: number[] = [];
+    let reveal = -1;
+    for (const { tick, state, ctx } of run()) {
+      const boy = view(state, 'boy');
+      const hidden = !boy.visible || hiddenBehindBuilding('boy', placeOnBg(boy, state, ctx));
+      if (tick % 60 === 0 && hidden) hiddenAt.push(tick / 60);
+      if (!hidden && reveal < 0) reveal = state.t;
+    }
+    return { hiddenAt, reveal };
+  }
+
+  it('невидимо на t = 1, 2, 3; видимо на t = 6; появява се между 4.5 и 6.0 сек.', () => {
+    const { hiddenAt, reveal } = revealT();
+    expect(hiddenAt).toEqual(expect.arrayContaining([1, 2, 3]));
+    expect(hiddenAt).not.toContain(6);
+    expect(reveal).toBeGreaterThanOrEqual(4.5);
+    expect(reveal).toBeLessThanOrEqual(6.0);
+  });
+
+  it('многоъгълникът: вътре в блока / на тротоара пред него', () => {
+    expect(insidePolygon({ x: 200, y: 100 }, BUILDING_POLY)).toBe(true);
+    expect(insidePolygon({ x: 450, y: 100 }, BUILDING_POLY)).toBe(false); // вдясно от стената
+    expect(insidePolygon({ x: 100, y: 330 }, BUILDING_POLY)).toBe(false); // под основата
+    expect(hiddenBehindBuilding('p1', { x: 200, y: 100 })).toBe(false); // само момчето и топката
   });
 });
