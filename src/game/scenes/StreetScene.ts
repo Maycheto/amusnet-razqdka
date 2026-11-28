@@ -14,7 +14,7 @@ import { holdRingProgress, HoldInput } from '../holdInput';
 import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
-import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture } from '../render';
+import { ANIMS, AVAILABLE_STRIPS, KIND_META, resolveEntityTexture } from '../render';
 import { isVehicle, vehicleAngle, vehicleSpriteScale } from '../vehicles';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
@@ -384,22 +384,20 @@ export class StreetScene extends Phaser.Scene {
     }
 
     // 2. Texture & Animation
-    const { textureKey, flipX } = resolveEntityTexture(ent.id, ent.anim, ent.dir, this.loadedKeys);
+    const { textureKey, flipX, animKey } = resolveEntityTexture(ent.id, ent.anim, ent.dir, this.loadedKeys);
 
     if (textureKey && this.textures.exists(textureKey)) {
-      if (rec.sprite.texture.key !== textureKey) {
-        rec.sprite.setTexture(textureKey);
+      const a = rec.sprite.anims;
+      if (animKey && this.anims.exists(animKey)) {
+        // Друга анимация (напр. p2 от гръб към лице) → смяна; замразен → пауза на текущия кадър.
+        if (a.currentAnim?.key !== animKey || (!a.isPlaying && !a.isPaused)) rec.sprite.play(animKey);
+        if (ent.frozen && !a.isPaused) a.pause();
+        else if (!ent.frozen && a.isPaused) a.resume();
+      } else {
+        if (a.isPlaying || a.isPaused) rec.sprite.stop();
+        if (rec.sprite.texture.key !== textureKey) rec.sprite.setTexture(textureKey);
       }
       rec.sprite.setFlipX(flipX);
-
-      const animKey = `${textureKey}_anim`;
-      if (this.anims.exists(animKey)) {
-        if (!ent.frozen && !rec.sprite.anims.isPlaying) {
-          rec.sprite.play(animKey, true);
-        } else if (ent.frozen && rec.sprite.anims.isPlaying) {
-          rec.sprite.stop();
-        }
-      }
     }
 
     // 3. Rotation (vehicles tilted clockwise to match road slope, tree topples, ball rolls)
@@ -507,23 +505,16 @@ export class StreetScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   // Register Animations
   // ---------------------------------------------------------------------------
+  // Всички анимации от render.ts, включително по обхват от кадри (p2_walk_front, p2_phone_call, p2_talk).
   private registerAnimations(): void {
-    for (const strip of AVAILABLE_STRIPS) {
-      if (!this.loadedKeys.has(strip.key)) continue;
-      if (strip.frameCount <= 1) continue;
-
-      const animKey = `${strip.key}_anim`;
-      if (!this.anims.exists(animKey)) {
-        this.anims.create({
-          key: animKey,
-          frames: this.anims.generateFrameNumbers(strip.key, {
-            start: 0,
-            end: strip.frameCount - 1,
-          }),
-          frameRate: strip.frameRate,
-          repeat: -1,
-        });
-      }
+    for (const def of ANIMS) {
+      if (!this.loadedKeys.has(def.texture) || this.anims.exists(def.key)) continue;
+      this.anims.create({
+        key: def.key,
+        frames: this.anims.generateFrameNumbers(def.texture, { frames: def.frames }),
+        frameRate: def.frameRate,
+        repeat: -1,
+      });
     }
   }
 

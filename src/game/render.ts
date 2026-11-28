@@ -125,10 +125,69 @@ export const AVAILABLE_STRIPS: StripDef[] = [
   { key: 'ui_hi_bubble', path: 'assets/sprites/ui/hi_bubble.png', frameWidth: 32, frameHeight: 24, frameCount: 1, frameRate: 1 },
 ];
 
+export interface AnimDef {
+  key: string;
+  texture: string;
+  frames: number[];
+  frameRate: number;
+}
+
+// PNG-та, в които различните кадри са различни неща. За тях няма обща анимация по всички кадри.
+const MIXED_STRIPS = new Set(['p2_phone_dl']);
+
+const STRIP_BY_KEY = new Map(AVAILABLE_STRIPS.map((s) => [s.key, s]));
+
+function range(n: number): number[] {
+  return Array.from({ length: n }, (_, i) => i);
+}
+
+// Анимациите: по една за всеки strip с няколко кадъра (`<strip>_anim`, всички кадри),
+// плюс отделни по обхват от кадри. p2/phone_dl.png: кадри 0–2 ходене с лице, кадър 3 с телефон.
+export const ANIMS: AnimDef[] = [
+  ...AVAILABLE_STRIPS.filter((s) => s.frameCount > 1 && !MIXED_STRIPS.has(s.key)).map((s) => ({
+    key: `${s.key}_anim`, texture: s.key, frames: range(s.frameCount), frameRate: s.frameRate,
+  })),
+  { key: 'p2_walk_front', texture: 'p2_phone_dl', frames: [0, 1, 2], frameRate: 8 },
+  { key: 'p2_phone_call', texture: 'p2_phone_dl', frames: [3], frameRate: 1 },
+  { key: 'p2_talk', texture: 'p2_phone_dl', frames: [0], frameRate: 1 },
+];
+
+export interface ResolvedTexture {
+  textureKey: string | null;
+  flipX: boolean;
+  animKey: string | null; // null → стои на кадър 0 на textureKey
+}
+
+// p2: walk_dl.png е с гръб (нагоре), phone_dl.png кадри 0–2 с лице (надолу), кадър 3 с телефон.
+// flipX по посоката, както при другите герои (кадрите са нарисувани за dl/ul).
+function resolveP2(anim: string, dir: Dir, loadedKeys: Set<string>): ResolvedTexture | null {
+  const flipX = dir === 'ur' || dir === 'dr';
+  const away = dir === 'ul' || dir === 'ur';
+  if (anim === 'walk' && away && loadedKeys.has('p2_walk_dl')) {
+    return { textureKey: 'p2_walk_dl', flipX, animKey: 'p2_walk_dl_anim' };
+  }
+  if (!loadedKeys.has('p2_phone_dl')) return null;
+  if (anim === 'walk') return { textureKey: 'p2_phone_dl', flipX, animKey: 'p2_walk_front' };
+  if (anim === 'phone') return { textureKey: 'p2_phone_dl', flipX, animKey: 'p2_phone_call' };
+  if (anim === 'talk') return { textureKey: 'p2_phone_dl', flipX, animKey: 'p2_talk' };
+  return null;
+}
+
 /**
- * Resolve strip key and flipX boolean based on entity state and available textures
+ * Resolve strip key, flipX and the animation to play based on entity state and available textures
  */
-export function resolveEntityTexture(
+export function resolveEntityTexture(id: EntityId, anim: string, dir: Dir, loadedKeys: Set<string>): ResolvedTexture {
+  if (id === 'p2') {
+    const p2 = resolveP2(anim, dir, loadedKeys);
+    if (p2) return p2;
+  }
+  const base = resolveStrip(id, anim, dir, loadedKeys);
+  const strip = base.textureKey ? STRIP_BY_KEY.get(base.textureKey) : undefined;
+  const animated = strip !== undefined && strip.frameCount > 1 && !MIXED_STRIPS.has(strip.key);
+  return { ...base, animKey: animated ? `${strip.key}_anim` : null };
+}
+
+function resolveStrip(
   id: EntityId,
   anim: string,
   dir: Dir,
