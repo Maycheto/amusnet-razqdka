@@ -28,10 +28,13 @@ docker compose up
 | Пускане | `docker compose up` |
 | Спиране | `Ctrl+C`, после `docker compose down` |
 | Тестове | `docker compose exec app npm test` |
+| Пълен sweep на задържанията (~45 сек.) | `docker compose exec app npm run test:sweep` |
 | Lint | `docker compose exec app npm run lint` |
 | Нов пакет | `docker compose exec app npm install <име>` |
 | След `git pull` с нов `package.json` | `docker compose restart app` |
 | Чисто начало | `docker compose down -v`, после `docker compose up --build` |
+
+`npm test` не пуска пълния sweep (`src/sim/sweep.test.ts`), защото е бавен. От be/09 нататък го пускай с `npm run test:sweep` след всяка промяна на число в `src/sim/config.ts`. Ако snapshot-ът се промени, промяната е развалила или преместила решение на пъзела.
 
 `docker compose exec` работи само докато `docker compose up` върви в друг терминал.
 

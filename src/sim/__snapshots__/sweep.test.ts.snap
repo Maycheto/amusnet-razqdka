@@ -1,0 +1,255 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sweep > bus 1 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 1,
+  "hair": [],
+  "id": "bus",
+  "meet": [],
+  "refused": [
+    "0.0–5.1",
+    "22.8–29.9",
+  ],
+}
+`;
+
+exports[`sweep > bus 2 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 2,
+  "hair": [],
+  "id": "bus",
+  "meet": [
+    "5.2–10.9",
+  ],
+  "refused": [
+    "0.0–5.1",
+    "22.8–29.9",
+  ],
+}
+`;
+
+exports[`sweep > bus 3 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 3,
+  "hair": [],
+  "id": "bus",
+  "meet": [
+    "5.2–10.9",
+  ],
+  "refused": [
+    "0.0–5.1",
+    "22.8–29.9",
+  ],
+}
+`;
+
+exports[`sweep > dog 1 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 1,
+  "hair": [],
+  "id": "dog",
+  "meet": [],
+  "refused": [
+    "21.6–29.9",
+  ],
+}
+`;
+
+exports[`sweep > dog 2 сек. 1`] = `
+{
+  "crash": [
+    "0.0–19.4",
+  ],
+  "dur": 2,
+  "hair": [],
+  "id": "dog",
+  "meet": [],
+  "refused": [
+    "21.6–29.9",
+  ],
+}
+`;
+
+exports[`sweep > dog 3 сек. 1`] = `
+{
+  "crash": [
+    "18.9–19.4",
+  ],
+  "dur": 3,
+  "hair": [],
+  "id": "dog",
+  "meet": [],
+  "refused": [
+    "21.6–29.9",
+  ],
+}
+`;
+
+exports[`sweep > granny 1 сек. 1`] = `
+{
+  "crash": [
+    "8.2–9.4",
+  ],
+  "dur": 1,
+  "hair": [],
+  "id": "granny",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > granny 2 сек. 1`] = `
+{
+  "crash": [
+    "7.2–8.4",
+  ],
+  "dur": 2,
+  "hair": [],
+  "id": "granny",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > granny 3 сек. 1`] = `
+{
+  "crash": [
+    "6.2–7.4",
+  ],
+  "dur": 3,
+  "hair": [],
+  "id": "granny",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > p1 1 сек. 1`] = `
+{
+  "crash": [
+    "0.0–6.1",
+    "7.2–8.7",
+  ],
+  "dur": 1,
+  "hair": [
+    "8.8–9.5",
+  ],
+  "id": "p1",
+  "meet": [],
+  "refused": [
+    "19.4–29.9",
+  ],
+}
+`;
+
+exports[`sweep > p1 2 сек. 1`] = `
+{
+  "crash": [
+    "5.7–7.1",
+  ],
+  "dur": 2,
+  "hair": [
+    "8.9–9.5",
+  ],
+  "id": "p1",
+  "meet": [
+    "0.0–5.1",
+    "8.9–9.5",
+    "11.8–19.3",
+  ],
+  "refused": [
+    "19.4–29.9",
+  ],
+}
+`;
+
+exports[`sweep > p1 3 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 3,
+  "hair": [
+    "8.9–9.5",
+  ],
+  "id": "p1",
+  "meet": [
+    "0.0–4.1",
+    "8.9–9.5",
+    "10.8–19.3",
+  ],
+  "refused": [
+    "19.4–29.9",
+  ],
+}
+`;
+
+exports[`sweep > p2 1 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 1,
+  "hair": [],
+  "id": "p2",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > p2 2 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 2,
+  "hair": [],
+  "id": "p2",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > p2 3 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 3,
+  "hair": [],
+  "id": "p2",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > tree 1 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 1,
+  "hair": [
+    "0.0–7.1",
+  ],
+  "id": "tree",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > tree 2 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 2,
+  "hair": [],
+  "id": "tree",
+  "meet": [],
+  "refused": [],
+}
+`;
+
+exports[`sweep > tree 3 сек. 1`] = `
+{
+  "crash": [],
+  "dur": 3,
+  "hair": [],
+  "id": "tree",
+  "meet": [],
+  "refused": [],
+}
+`;

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   server: {
@@ -23,5 +23,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Пълният sweep отнема ~45 сек., затова е само в `npm run test:sweep` (SWEEP=1).
+    exclude: process.env.SWEEP ? configDefaults.exclude : [...configDefaults.exclude, 'src/sim/sweep.test.ts'],
   },
 });

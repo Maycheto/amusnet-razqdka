@@ -17,3 +17,53 @@ export function has(events: SimEvent[], type: EventType): boolean {
 export function starsOf(events: SimEvent[]): { hair: boolean; crash: boolean; meet: boolean } {
   return { hair: has(events, 'COFFEE_ON_P1'), crash: has(events, 'CRASH'), meet: has(events, 'MEET') };
 }
+
+// ── Sweep: всеки активен елемент × dur 1/2/3 × start 0.0–29.9 през 0.1 ──
+
+export const SWEEP_IDS = ['p1', 'tree', 'granny', 'bus', 'p2', 'dog'] as const;
+export const SWEEP_DURS = [1, 2, 3] as const;
+export const SWEEP_STARTS = starts(0.0, 29.9);
+
+// Резултат за една точка: кои звезди дава, или 'refused', ако beginHold е отказан (невидим елемент).
+export type SweepCell = { hair: boolean; crash: boolean; meet: boolean } | 'refused';
+
+// Слепва поредни start (през 0.1), за които pred е true, в диапазони "a–b" (или "a" за една точка).
+export function mergeRanges(points: number[], pred: (i: number) => boolean): string[] {
+  const out: string[] = [];
+  let from: number | null = null;
+  for (let i = 0; i <= points.length; i++) {
+    const on = i < points.length && pred(i);
+    if (on && from === null) from = points[i];
+    if (!on && from !== null) {
+      const to = points[i - 1];
+      out.push(from === to ? `${from.toFixed(1)}` : `${from.toFixed(1)}–${to.toFixed(1)}`);
+      from = null;
+    }
+  }
+  return out;
+}
+
+// Обобщение по елемент и dur: слепените диапазони за всяка звезда и за отказ.
+export interface SweepRow {
+  id: (typeof SWEEP_IDS)[number];
+  dur: (typeof SWEEP_DURS)[number];
+  hair: string[];
+  crash: string[];
+  meet: string[];
+  refused: string[];
+}
+
+export function summarize(
+  id: SweepRow['id'],
+  dur: SweepRow['dur'],
+  cells: SweepCell[],
+): SweepRow {
+  const star = (k: 'hair' | 'crash' | 'meet') => (i: number) => cells[i] !== 'refused' && (cells[i] as { [x: string]: boolean })[k];
+  return {
+    id, dur,
+    hair: mergeRanges(SWEEP_STARTS, star('hair')),
+    crash: mergeRanges(SWEEP_STARTS, star('crash')),
+    meet: mergeRanges(SWEEP_STARTS, star('meet')),
+    refused: mergeRanges(SWEEP_STARTS, (i) => cells[i] === 'refused'),
+  };
+}
