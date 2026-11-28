@@ -5,8 +5,9 @@ import type { Dir, EntityView } from '../types';
 import type { Entity, SimContext } from './entity';
 
 // Състояния от таблицата в 4.2. at_stop е временно, докато не дойде R4.
+// boarding още не се ползва, но автобусът вече го проверява (раздел 4.5).
 export type P1State =
-  | 'sit' | 'stand' | 'walk' | 'wait_light' | 'at_stop'
+  | 'sit' | 'stand' | 'walk' | 'wait_light' | 'at_stop' | 'boarding'
   | InterruptState;
 
 // Временни състояния, след които Човек 1 продължава оттам, където е бил.
@@ -14,7 +15,7 @@ export type InterruptState = 'startle' | 'dazed' | 'climb' | 'shake' | 'meet_tal
 
 // Име на анимацията от таблица 9.3.
 const ANIM: Record<P1State, string> = {
-  sit: 'sit', stand: 'stand', walk: 'walk', wait_light: 'wait', at_stop: 'wait',
+  sit: 'sit', stand: 'stand', walk: 'walk', wait_light: 'wait', at_stop: 'wait', boarding: 'board',
   startle: 'startle', dazed: 'dazed', climb: 'climb', shake: 'shake', meet_talk: 'talk',
 };
 
@@ -99,6 +100,7 @@ export class P1 implements Entity {
         }
         break;
       case 'at_stop':
+      case 'boarding':
         // TODO комит 3: R4 (boarding / wait_stop).
         break;
       default:

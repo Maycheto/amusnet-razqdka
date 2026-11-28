@@ -9,8 +9,6 @@ type Point = readonly [s: number, q: number];
 
 // Раздел 3.3: BOY_START (175, 115); няма го в config.ts.
 const BOY_START: Point = [175, GEO.LSW];
-// Раздел 4.5: в t = 0 предницата на автобуса е при s = 2035 (извън екрана), лента U.
-const BUS_START: Point = [2035, 295];
 
 // frozen и holdProgress ги слага Sim централно, затова тук frozen винаги е false.
 export class StubEntity implements Entity {
@@ -35,7 +33,6 @@ export function createStubs(): Entity[] {
     new StubEntity('tree', TREE.TRUNK[0], 'idle', 'dl'), // TREE_BASE
     new StubEntity('granny', [GEO.W_S, GEO.LSW], 'idle', 'dl'), // W
     new StubEntity('boy', BOY_START, 'walk', 'dr'),
-    new StubEntity('bus', BUS_START, 'drive', 'ul', false),
     new StubEntity('dog', DOG.PATH[0], 'sit', 'dl'), // DOG_START
     new StubEntity('p2', [P2.START_S, P2.Q], 'walk', 'ul'), // P2_START
   ];
