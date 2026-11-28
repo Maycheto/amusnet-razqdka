@@ -6,7 +6,7 @@
 
 import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimState } from '../../sim/types';
-import { MockSim } from '../../sim/mockSim';
+import { createSim } from '../../createSim';
 import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture } from '../render';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
@@ -123,8 +123,8 @@ export class StreetScene extends Phaser.Scene {
     // 3. Create sprite animations
     this.registerAnimations();
 
-    // 4. Initialise simulation
-    this.sim = new MockSim();
+    // 4. Първото пускане е само за гледане (раздел 2.1).
+    this.sim = createSim({ holdsEnabled: false });
 
     // 5. Initialise UI
     this.timeline = new Timeline(this);
@@ -469,7 +469,8 @@ export class StreetScene extends Phaser.Scene {
     }
     this.records.clear();
 
-    this.sim = new MockSim();
+    // Всяко следващо пускане (R или бутонът на екрана "Край") е със задържане.
+    this.sim = createSim({ holdsEnabled: true });
     this.accumulator = 0;
     this.isPaused = false;
     this.speedMultiplier = 1;
