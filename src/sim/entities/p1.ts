@@ -102,7 +102,11 @@ export class P1 implements Entity {
         }
         break;
       case 'boarding':
-        if (lt - this.stateStart >= CFG.BOARD - EPS) {
+        // Ако срещата го е прекъснала и автобусът междувременно е тръгнал.
+        if (ctx.get<Bus>('bus')?.current !== 'docked') {
+          this.enter('wait_stop', lt);
+          ctx.emit('P1_MISSED_BUS', this.id);
+        } else if (lt - this.stateStart >= CFG.BOARD - EPS) {
           this.enter('in_bus', lt);
           ctx.emit('P1_BOARDED', this.id);
         }
