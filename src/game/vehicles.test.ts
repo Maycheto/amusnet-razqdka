@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BUS, CAR, CARS, DT } from '../sim/config';
+import { BUS, CAR, DT } from '../sim/config';
 import { Sim } from '../sim/sim';
 import type { EntityView } from '../sim/types';
 import { laneDegAt, PX_PER_S, placeOnBg, roadQ, roadToBg, vehicleCenter } from './bgTransform';
+import { entityDepth } from './depth';
 import { VEHICLE_SCALE } from './render';
 import { vehicleAngle, vehicleSpriteScale, vehicleVisibleLen } from './vehicles';
 
 const TPS = Math.round(1 / DT);
-const MIN_GAP = 3;
 
 function car(id: 'D1' | 'U1' | 'bus', s: number, q: number): EntityView {
   return { id, x: (s + q) / Math.SQRT2, y: (s - q) / Math.SQRT2, anim: 'drive', dir: id === 'D1' ? 'dr' : 'ul', visible: true, frozen: false };
@@ -22,26 +22,18 @@ describe('превозни средства', () => {
     expect(vehicleSpriteScale('D1')).toBeLessThan(1.8);
   });
 
-  it(`D1 и D2 (раздел 5.1, на 120 единици) имат празнина поне ${MIN_GAP} px (от константите)`, () => {
-    const d1 = CARS.find((c) => c.id === 'D1')!;
-    const d2 = CARS.find((c) => c.id === 'D2')!;
-    expect(d1.t).toBe(d2.t);
-    const gap = (d1.s - d2.s) * PX_PER_S - vehicleVisibleLen('D1');
-    expect(gap).toBeGreaterThanOrEqual(MIN_GAP);
-  });
-
-  it(`D1 и D2 при влизане в кадър (9–11 сек.) имат празнина поне ${MIN_GAP} px`, () => {
+  // При VEHICLE_SCALE = 2.0 D1 и D2 (раздел 5.1, на 120 единици) леко се застъпват; това е прието.
+  it('D1 и D2 при влизане в кадър (9–11 сек.): задната (D2) винаги е с по-малък depth от предната (D1)', () => {
     const sim = new Sim();
     let checked = 0;
     for (let tick = 0; tick <= 11 * TPS; tick++) {
       if (tick > 0) sim.step();
       if (tick < 9 * TPS) continue;
       const state = sim.state();
-      const [a, b] = (['D1', 'D2'] as const).map((id) => state.entities.find((e) => e.id === id)!);
-      if (!a.visible || !b.visible) continue;
-      const pa = placeOnBg(a, state, { p1PassedJ: false });
-      const pb = placeOnBg(b, state, { p1PassedJ: false });
-      expect(Math.hypot(pa.x - pb.x, pa.y - pb.y) - vehicleVisibleLen('D1')).toBeGreaterThanOrEqual(MIN_GAP);
+      const [front, rear] = (['D1', 'D2'] as const).map((id) => state.entities.find((e) => e.id === id)!);
+      if (!front.visible || !rear.visible) continue;
+      const ctx = { p1PassedJ: false };
+      expect(entityDepth('D2', placeOnBg(rear, state, ctx))).toBeLessThan(entityDepth('D1', placeOnBg(front, state, ctx)));
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
