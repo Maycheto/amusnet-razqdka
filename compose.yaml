@@ -1,0 +1,20 @@
+services:
+  app:
+    build: .
+    image: snooze-dev
+    ports:
+      - "${VITE_PORT:-5173}:5173"
+      - "4173:4173"
+    environment:
+      VITE_PORT: ${VITE_PORT:-5173}
+      # Без polling промените по файловете от Windows не стигат до контейнера
+      # и hot reload не работи.
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - .:/app
+      # node_modules е в отделен named volume, за да не се смесват
+      # Linux бинарите от контейнера с Windows пакетите на хоста.
+      - node_modules:/app/node_modules
+
+volumes:
+  node_modules:
