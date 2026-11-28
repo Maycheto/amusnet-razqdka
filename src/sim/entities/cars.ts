@@ -4,9 +4,10 @@ import { BUS, CAR, CARS, DT, GEO } from '../config';
 import { toScreen } from '../geometry';
 import type { EntityView } from '../types';
 import type { Bus } from './bus';
-import type { Entity, SimContext } from './entity';
+import type { Entity, Lane, SimContext } from './entity';
 
-export type Lane = 'D' | 'U';
+export type { Lane };
+
 export type CarState = 'drive' | 'brake' | 'crashed';
 export type CarId = (typeof CARS)[number]['id'];
 
@@ -16,6 +17,7 @@ export interface Car {
   front: number; // s на предницата
   v: number;
   state: CarState;
+  emergency: boolean; // аварийно спира в момента (EMERGENCY_BRAKE се пуска при влизане)
 }
 
 const EPS = 1e-9;
@@ -28,6 +30,18 @@ const LANE_Q: Record<Lane, number> = {
 // D върви към растящо s, U към намаляващо.
 const SIGN: Record<Lane, 1 | -1> = { D: 1, U: -1 };
 const STOPLINE: Record<Lane, number> = { D: GEO.STOPLINE_D, U: GEO.STOPLINE_U };
+
+// R10: колата спира на 6 px преди пречката.
+const OBSTACLE_GAP = 6;
+
+// Ограничение отпред: d е разстоянието за предницата, v скоростта там.
+// active → не ускорява и забавя с нужното; hard → никога не минава d.
+interface Limit {
+  d: number;
+  v: number;
+  active: boolean;
+  hard: boolean;
+}
 
 // Нещо отпред в лентата: s на задницата му и скоростта му.
 interface Leader {
@@ -45,7 +59,11 @@ export class Cars implements Entity {
     front: c.s - SIGN[c.lane] * CAR.V * c.t,
     v: CAR.V,
     state: 'drive',
+    emergency: false,
   }));
+
+  // R10: CAR_HONKS веднъж за всяка двойка кола и пречка.
+  private readonly honked = new Set<string>();
 
   get(id: CarId): Car | undefined {
     return this.list.find((c) => c.id === id);
@@ -77,45 +95,59 @@ export class Cars implements Entity {
     const sign = SIGN[car.lane];
     // Разстояние напред по посоката на лентата.
     const ahead = (s: number) => (s - car.front) * sign;
-
-    let decel = 0;
-    let limited = false; // има ограничение → не ускорява
-    // Докъде може да стигне предницата в този тик и каква скорост има там.
-    let maxAhead = Infinity;
-    let vAtMax = 0;
+    const limits: Limit[] = [];
 
     // Червено и до STOP_ZONE преди стоп линията → спира точно на линията.
     const toLine = ahead(STOPLINE[car.lane]);
     if (ctx.light === 'red' && toLine >= -EPS && toLine <= CAR.STOP_ZONE + EPS) {
-      const need = needDecel(car.v, 0, toLine);
-      limited = true;
-      decel = Math.max(decel, Math.min(need, CAR.DEC));
-      // TODO R10/R11: ако need > DEC и v > 60 → EMERGENCY_BRAKE. Дотогава не прескача линията само ако може да спре нормално.
-      if (need <= CAR.DEC + EPS && toLine < maxAhead) [maxAhead, vAtMax] = [toLine, 0];
+      limits.push({ d: toLine, v: 0, active: true, hard: false });
     }
 
     // Кола или автобус отпред → поне FOLLOW_GAP до задницата му.
-    // Спира в последния момент с нужното забавяне; позицията се отрязва, за да не мине под FOLLOW_GAP.
+    // Спира в последния момент; позицията винаги се отрязва, за да не мине под FOLLOW_GAP.
     const lead = this.leader(car, ctx);
     if (lead) {
       const room = ahead(lead.rear) - CAR.FOLLOW_GAP;
       const stopDist = Math.max(0, car.v * car.v - lead.v * lead.v) / (2 * CAR.DEC);
-      if (room <= stopDist + car.v * DT + EPS) {
-        limited = true;
-        if (car.v > lead.v) decel = Math.max(decel, Math.min(needDecel(car.v, lead.v, room), CAR.DEC));
-      }
-      if (Math.max(0, room) < maxAhead) [maxAhead, vAtMax] = [Math.max(0, room), lead.v];
+      limits.push({ d: room, v: lead.v, active: room <= stopDist + car.v * DT + EPS, hard: true });
     }
 
-    car.v = limited ? Math.max(0, car.v - decel * DT) : Math.min(CAR.V, car.v + CAR.ACC * DT);
+    // Пречка (човек, куче, топка) до SEE напред → CAR_HONKS и спиране OBSTACLE_GAP преди нея.
+    // Раздел 4.7: колите никога не удрят човек или куче, затова позицията винаги се отрязва.
+    for (const o of ctx.obstaclesInLane(car.lane)) {
+      const a = ahead(o.s);
+      if (a < -EPS || a > CAR.SEE + EPS) continue;
+      const key = `${car.id}:${o.id}`;
+      if (!this.honked.has(key)) {
+        this.honked.add(key);
+        ctx.emit('CAR_HONKS', car.id);
+      }
+      limits.push({ d: a - OBSTACLE_GAP, v: 0, active: true, hard: true });
+    }
+
+    // R10: нужно забавяне = v² / (2·d). Над DEC и над CRASH_V → аварийно до EDEC.
+    const active = limits.filter((l) => l.active);
+    const need = Math.max(0, ...active.map((l) => needDecel(car.v, l.v, l.d)));
+    const emergency = need > CAR.DEC + EPS && car.v > CAR.CRASH_V;
+    if (emergency && !car.emergency) ctx.emit('EMERGENCY_BRAKE', car.id);
+    car.emergency = emergency;
+    const decel = Math.min(need, emergency ? CAR.EDEC : CAR.DEC);
+
+    car.v = active.length > 0 ? Math.max(0, car.v - decel * DT) : Math.min(CAR.V, car.v + CAR.ACC * DT);
+
+    // Докъде може да стигне предницата в този тик. Стоп линията се спазва само ако колата може да спре.
     let step = car.v * DT;
-    if (step > maxAhead) {
-      step = maxAhead;
-      car.v = Math.min(car.v, vAtMax);
+    for (const l of limits) {
+      const ok = l.hard || needDecel(car.v, 0, l.d) <= (emergency ? CAR.EDEC : CAR.DEC) + EPS;
+      const room = Math.max(0, l.d);
+      if (ok && step > room) {
+        step = room;
+        car.v = Math.min(car.v, l.v);
+      }
     }
     car.front += sign * step;
-    // Спряла заради ограничение (на линията или зад друга) също е 'brake'.
-    car.state = decel > 0 || (limited && car.v === 0) ? 'brake' : 'drive';
+    // Спряла заради ограничение (на линията, зад друга, пред пречка) също е 'brake'.
+    car.state = decel > 0 || (active.length > 0 && car.v === 0) ? 'brake' : 'drive';
   }
 
   // Най-близкото превозно средство отпред в същата лента. Автобусът е в лента U.

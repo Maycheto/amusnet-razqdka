@@ -62,6 +62,11 @@ export class P1 implements Entity {
     return this.pos;
   }
 
+  // R10: на Път 2 е кандидат за пречка. Дали е в лента по q, проверява Sim.
+  obstaclePoint(): RoadPoint | null {
+    return this.path === CFG.PATH2 && this.state !== 'in_bus' ? this.pos : null;
+  }
+
   // R6: дали вече е пуснал P1_UNDER_WINDOW. Бабата чете това.
   get underWindow(): boolean {
     return this.underWindowFired;

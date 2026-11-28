@@ -1,6 +1,6 @@
 // Истинската симулация (раздели 2.2, 2.3, 5.3, 8.2). Засега без логика на обектите.
-import { DT, MEET_R, P1 as P1_CFG, T_END } from './config';
-import type { Entity, SimContext, SlotId } from './entities/entity';
+import { DT, GEO, MEET_R, P1 as P1_CFG, T_END } from './config';
+import type { Entity, Lane, Obstacle, SimContext, SlotId } from './entities/entity';
 import { Cars } from './entities/cars';
 import { Bus } from './entities/bus';
 import type { Cup } from './entities/cup';
@@ -77,6 +77,7 @@ export class Sim implements SimApi {
       emit: (type, id) => this.emit(type, id),
       get: <T extends Entity>(id: SlotId) => this.entities.get(id) as T | undefined,
       spawn: (e) => { this.entities.set(e.id, e); },
+      obstaclesInLane: (lane) => this.obstaclesInLane(lane),
     };
   }
 
@@ -201,6 +202,17 @@ export class Sim implements SimApi {
       p1.interrupt('meet_talk', P1_CFG.TALK);
       p2.talk(P1_CFG.TALK);
     }
+  }
+
+  // R10: точките на пречките, чието q е в лентата (раздел 3.2). Всеки обект сам казва дали е пречка.
+  private obstaclesInLane(lane: Lane): Obstacle[] {
+    const [qMin, qMax] = lane === 'D' ? GEO.LANE_D : GEO.LANE_U;
+    const out: Obstacle[] = [];
+    for (const e of this.entities.values()) {
+      const p = e.obstaclePoint?.();
+      if (p && p.q >= qMin && p.q <= qMax) out.push({ id: e.id, s: p.s });
+    }
+    return out;
   }
 
   private cup(): Cup | undefined {
