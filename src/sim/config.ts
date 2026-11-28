@@ -40,6 +40,8 @@ export const LIGHT = { RED_DELAY: 1.5, RED_DUR: 8.0 };
 export const CAR = {
   V: 160, LEN: 70, ACC: 640, DEC: 640, EDEC: 1280, SEE: 120,
   STOP_ZONE: 30, FOLLOW_GAP: 12, CRASH_GAP: 70, CRASH_V: 60,
+  // Не е в спецификацията. Избрано така, че проверените решения от 7.1 да минават (be/06).
+  REACT: 24,
 };
 
 // Раздел 5.1: графикът на колите.

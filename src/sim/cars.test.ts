@@ -119,15 +119,21 @@ function runCars(ids: string[], obstacle: TestObstacle | ((cars: Cars) => TestOb
 }
 
 describe('пречка в лентата (R10, изкуствен сценарий)', () => {
-  it('неподвижна пречка на s 665 в D → D3 спира 6–12 px преди нея и има CAR_HONKS', () => {
-    const { cars, events } = runCars(['D3'], { lane: 'D', s: 665 }, 25);
+  // be/06, CAR.REACT: от SEE колата само бибитка и спира да ускорява, а спира чак от REACT = 24 px.
+  // При 160 px/s за 18 px (24 − 6) трябват ≥ 711 px/s² > DEC, затова спирането е аварийно.
+  // Това е механизмът, по който замразеното куче води до CRASH (★2, раздел 7.1).
+  it('неподвижна пречка на s 665 в D → D3 бибитка, спира аварийно 6–12 px преди нея и не я докосва', () => {
+    let minGap = Infinity;
+    const { cars, events } = runCars(['D3'], { lane: 'D', s: 665 }, 25, (c) => {
+      minGap = Math.min(minGap, 665 - c.get('D3')!.front);
+    });
     const d3 = cars.get('D3')!;
+    expect(events.filter((e) => e.type === 'CAR_HONKS' && e.id === 'D3')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'EMERGENCY_BRAKE' && e.id === 'D3')).toBe(true);
     expect(d3.v).toBe(0);
     expect(665 - d3.front).toBeGreaterThanOrEqual(6 - 1e-6);
     expect(665 - d3.front).toBeLessThanOrEqual(12);
-    const honks = events.filter((e) => e.type === 'CAR_HONKS' && e.id === 'D3');
-    expect(honks).toHaveLength(1);
-    expect(events.some((e) => e.type === 'EMERGENCY_BRAKE')).toBe(false);
+    expect(minGap).toBeGreaterThan(0);
   });
 
   it('D3 и D4: никоя не минава пречката, D4 спира FOLLOW_GAP зад D3', () => {

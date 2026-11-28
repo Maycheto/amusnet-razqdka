@@ -1,10 +1,9 @@
 // Кучето (спецификация, раздел 4.7 и R9). Чете само lt('dog').
 // Не следи светофара, не се подхлъзва на локвата и никога не е ударено:
 // колите спират пред него (R10), а то не влиза в лента пред кола.
-import { BUS, CAR, DOG, GEO } from '../config';
+import { BALL, CAR, DOG, GEO } from '../config';
 import { dirFromMove, dist, pointAt, toScreen, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
-import type { Bus } from './bus';
 import type { Cars, Lane } from './cars';
 import type { Entity, SimContext } from './entity';
 
@@ -13,10 +12,6 @@ export type DogState = 'sit' | 'run' | 'wait_bark' | 'park';
 const ANIM: Record<DogState, string> = { sit: 'sit', run: 'run', wait_bark: 'bark', park: 'run' };
 
 const EPS = 1e-9;
-
-// R9: кола, която ще стигне пешеходната пътека до толкова секунди, също е „точно пред него“.
-const LOOKAHEAD = 0.3;
-const CW: readonly [number, number] = [GEO.CW_S - GEO.CW_HALF, GEO.CW_S + GEO.CW_HALF];
 
 // Пресичането е по втората отсечка (CW_R → CW_L, s = 665, q намалява).
 // Кучето чака на 1 px преди ръба на лентата, за да не е пречка в нея, докато чака.
@@ -66,7 +61,7 @@ export class Dog implements Entity {
         }
         break;
       case 'wait_bark':
-        if (!laneBusy(ctx, this.waitingFor!)) {
+        if (!laneBusy(ctx, this.waitingFor!, this.pos.s)) {
           this.waitingFor = null;
           this.state = 'run';
         }
@@ -91,7 +86,7 @@ export class Dog implements Entity {
     let next = this.d + DOG.V * dt;
     // R9: точно преди да влезе в лента, ако кола е пред него → спира и лае.
     for (const w of WAITS) {
-      if (this.d <= w.d + EPS && next > w.d + EPS && laneBusy(ctx, w.lane)) {
+      if (this.d <= w.d + EPS && next > w.d + EPS && laneBusy(ctx, w.lane, this.pos.s)) {
         next = w.d;
         this.state = 'wait_bark';
         this.waitingFor = w.lane;
@@ -109,21 +104,12 @@ export class Dog implements Entity {
   }
 }
 
-// Тялото на кола (или на автобуса в лента U) е на пешеходната пътека или ще я стигне до LOOKAHEAD сек.
-function laneBusy(ctx: SimContext, lane: Lane): boolean {
+// R9: тялото на кола в лентата (от предницата LEN назад) в момента покрива s на кучето ± BALL.R.
+function laneBusy(ctx: SimContext, lane: Lane, dogS: number): boolean {
   const sign = lane === 'D' ? 1 : -1;
-  const bodies: { front: number; len: number; v: number }[] = [];
-  for (const c of ctx.get<Cars>('cars')?.list ?? []) {
-    if (c.lane === lane) bodies.push({ front: c.front, len: CAR.LEN, v: c.v });
-  }
-  const bus = ctx.get<Bus>('bus');
-  if (lane === 'U' && bus) bodies.push({ front: bus.frontS, len: BUS.LEN, v: bus.speed });
-
-  return bodies.some(({ front, len, v }) => {
-    const rear = front - sign * len;
-    if (Math.max(front, rear) >= CW[0] && Math.min(front, rear) <= CW[1]) return true;
-    // Разстояние от предницата до близкия ръб на пътеката по посоката на лентата.
-    const gap = sign === 1 ? CW[0] - front : front - CW[1];
-    return gap > 0 && gap <= v * LOOKAHEAD + EPS;
+  return (ctx.get<Cars>('cars')?.list ?? []).some((c) => {
+    if (c.lane !== lane) return false;
+    const rear = c.front - sign * CAR.LEN;
+    return Math.max(c.front, rear) >= dogS - BALL.R && Math.min(c.front, rear) <= dogS + BALL.R;
   });
 }

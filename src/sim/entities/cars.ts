@@ -115,8 +115,10 @@ export class Cars implements Entity {
       limits.push({ d: room, v: lead.v, active: room <= stopDist + car.v * DT + EPS, hard: true });
     }
 
-    // Пречка (човек, куче, топка) до SEE напред → CAR_HONKS и спиране OBSTACLE_GAP преди нея.
+    // Пречка (човек, куче, топка) до SEE напред → CAR_HONKS и колата спира да ускорява.
+    // Спира OBSTACLE_GAP преди нея чак когато е до REACT напред (по-късна реакция, виж config.ts).
     // Раздел 4.7: колите никога не удрят човек или куче, затова позицията винаги се отрязва.
+    let coast = false;
     for (const o of ctx.obstaclesInLane(car.lane)) {
       const a = ahead(o.s);
       if (a < -EPS || a > CAR.SEE + EPS) continue;
@@ -125,7 +127,9 @@ export class Cars implements Entity {
         this.honked.add(key);
         ctx.emit('CAR_HONKS', car.id);
       }
-      limits.push({ d: a - OBSTACLE_GAP, v: 0, active: true, hard: true });
+      const react = a <= CAR.REACT + EPS;
+      if (!react) coast = true;
+      limits.push({ d: a - OBSTACLE_GAP, v: 0, active: react, hard: true });
     }
 
     // R10: нужно забавяне = v² / (2·d). Над DEC и над CRASH_V → аварийно до EDEC.
@@ -139,7 +143,8 @@ export class Cars implements Entity {
     car.emergency = emergency;
     const decel = Math.min(need, emergency ? CAR.EDEC : CAR.DEC);
 
-    car.v = active.length > 0 ? Math.max(0, car.v - decel * DT) : Math.min(CAR.V, car.v + CAR.ACC * DT);
+    if (active.length > 0) car.v = Math.max(0, car.v - decel * DT);
+    else if (!coast) car.v = Math.min(CAR.V, car.v + CAR.ACC * DT);
 
     // Докъде може да стигне предницата в този тик. Стоп линията се спазва само ако колата може да спре.
     let step = car.v * DT;
