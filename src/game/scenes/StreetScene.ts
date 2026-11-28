@@ -11,6 +11,7 @@ import anchors from '../../../public/assets/anchors.json';
 import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
+import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
 import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
@@ -21,8 +22,6 @@ import { Timeline } from '../ui/Timeline';
 
 const FIXED_DT = 1000 / 60; // 60 ticks per simulated second
 const ACTIVE_IDS = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog']);
-const TINT_FROZEN = 0x38bdf8;
-const TINT_HOVER = 0xfff08a;
 // Запас около непрозрачната част на кадъра за клик и hover, в px на екрана.
 const HIT_PAD = 6;
 // Завъртане на превозните средства: посоката на лентата върху фона минус оста им в спрайта.
@@ -296,7 +295,7 @@ export class StreetScene extends Phaser.Scene {
         record = this.createRecord(ent, pos);
         this.records.set(ent.id, record);
       }
-      this.updateRecord(record, ent, pos, state.canHold);
+      this.updateRecord(record, ent, pos);
     }
 
     // Clean up vanished entities
@@ -356,9 +355,8 @@ export class StreetScene extends Phaser.Scene {
     return { sprite, placeholder, placeholderLabel, ring, id: ent.id, frozen: ent.frozen };
   }
 
-  private updateRecord(rec: SpriteRecord, ent: EntityView, pos: Placed, canHold: boolean): void {
+  private updateRecord(rec: SpriteRecord, ent: EntityView, pos: Placed): void {
     const meta = KIND_META[ent.id];
-    const isActive = ACTIVE_IDS.has(ent.id);
     const scale = meta?.scale ?? 2.0;
 
     // 1. Position & Depth
@@ -415,21 +413,9 @@ export class StreetScene extends Phaser.Scene {
       rec.placeholder?.setAngle(0);
     }
 
-    // 4. Alpha & Opacity rules
-    // VEHICLES (bus, D0-D4, U1): MUST BE 100% OPAQUE (alpha = 1.0)
-    if (meta?.isVehicle) {
-      rec.sprite.setAlpha(1.0);
-    } else if (ent.frozen) {
-      rec.sprite.setAlpha(1.0);
-    } else if (!isActive || !canHold) {
-      rec.sprite.setAlpha(0.8);
-    } else {
-      rec.sprite.setAlpha(1.0);
-    }
-
-    // Tint for Frozen / hover
+    // 4. Alpha и оттенък (look.ts): винаги плътни, синьо само докато е замразен.
     rec.frozen = ent.frozen;
-    this.applyTint(rec);
+    this.applyLook(rec);
 
     // 5. HoldRing gauge
     if (rec.ring) {
@@ -438,15 +424,12 @@ export class StreetScene extends Phaser.Scene {
     }
   }
 
-  private applyTint(rec: SpriteRecord): void {
-    if (rec.frozen) {
-      rec.sprite.setTint(TINT_FROZEN);
-      rec.placeholder?.setFillStyle(TINT_FROZEN, 0.9);
-    } else if (this.hovered === rec.id) {
-      rec.sprite.setTint(TINT_HOVER);
-    } else {
-      rec.sprite.clearTint();
-    }
+  private applyLook(rec: SpriteRecord): void {
+    const { alpha, tint } = entityLook(rec, this.hovered === rec.id);
+    rec.sprite.setAlpha(alpha);
+    if (tint === null) rec.sprite.clearTint();
+    else rec.sprite.setTint(tint);
+    if (tint === TINT_FROZEN) rec.placeholder?.setFillStyle(TINT_FROZEN, 0.9);
   }
 
   // ---------------------------------------------------------------------------
@@ -500,7 +483,7 @@ export class StreetScene extends Phaser.Scene {
     const id = this.hitAt(x, y);
     if (id === this.hovered) return;
     this.hovered = id;
-    for (const rec of this.records.values()) this.applyTint(rec);
+    for (const rec of this.records.values()) this.applyLook(rec);
   }
 
   private destroyRecord(rec: SpriteRecord): void {
