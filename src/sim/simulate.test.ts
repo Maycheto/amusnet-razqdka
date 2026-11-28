@@ -15,7 +15,8 @@ describe('simulate', () => {
     expect(events).toContainEqual({ t: 8, type: 'HOLD_END', id: 'bus' });
   });
 
-  it.each(ACTIVE.flatMap((id) => ([1, 2, 3] as const).map((dur) => ({ id, start: 4.5, dur }))))(
+  // На 6.0 всички активни са видими (автобусът се появява при ~5.2, а невидим не може да се задържи).
+  it.each(ACTIVE.flatMap((id) => ([1, 2, 3] as const).map((dur) => ({ id, start: 6.0, dur }))))(
     'dur от входа съвпада със state().holds ($id, $dur сек.)',
     (hold: Hold) => {
       expect(runSim([hold]).sim.state().holds).toEqual([hold]);

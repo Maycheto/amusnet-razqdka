@@ -94,3 +94,22 @@ describe('задържане', () => {
     expect(sim.beginHold('p1')).toBe(false);
   });
 });
+
+describe('невидим елемент не може да се задържи', () => {
+  it('автобус: на t 2 (извън екрана) → false, на t 6 → true', () => {
+    const sim = new Sim();
+    runTo(sim, 2);
+    expect(sim.beginHold('bus')).toBe(false);
+    expect(sim.state().holds).toEqual([]);
+    expect(sim.drainEvents().some((e) => e.type === 'HOLD_START')).toBe(false);
+    runTo(sim, 6);
+    expect(sim.beginHold('bus')).toBe(true);
+  });
+
+  it('p1 в автобуса и кучето в парка → false', () => {
+    const sim = new Sim({ maxHolds: 3 });
+    runTo(sim, 25);
+    expect(sim.beginHold('p1')).toBe(false);
+    expect(sim.beginHold('dog')).toBe(false);
+  });
+});

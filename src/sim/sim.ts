@@ -20,6 +20,13 @@ export const UPDATE_ORDER = [
   'tree', 'granny', 'cup', 'p1', 'boy', 'ball', 'bus', 'dog', 'p2', 'cars', 'meet',
 ] as const;
 
+// Събитието, което дава всяка звезда (раздел 7).
+const STAR_OF: Partial<Record<EventType, keyof SimState['stars']>> = {
+  COFFEE_ON_P1: 'hair',
+  CRASH: 'crash',
+  MEET: 'meet',
+};
+
 const ACTIVE_IDS: readonly ActiveId[] = ['p1', 'tree', 'granny', 'bus', 'p2', 'dog'];
 
 // Времето се пази в цели тикове, никога t += DT, защото натрупаната грешка
@@ -54,6 +61,7 @@ export class Sim implements SimApi {
   };
   private readonly holds: HoldTicks[] = [];
   private met = false;
+  private readonly starGiven = new Set<keyof SimState['stars']>();
   private events: SimEvent[] = [];
 
   private readonly holdsEnabled: boolean;
@@ -135,8 +143,9 @@ export class Sim implements SimApi {
     return out;
   }
 
+  // Невидим елемент (автобусът преди ~5.2, p1 в автобуса, кучето в парка) не може да се задържи.
   beginHold(id: ActiveId): boolean {
-    if (!this.canHold()) return false;
+    if (!this.canHold() || !this.isVisible(id)) return false;
     this.holds.push({ id, startTick: this.tick, ended: false });
     this.emit('HOLD_START', id);
     return true;
@@ -155,6 +164,11 @@ export class Sim implements SimApi {
   // Замразен е в тиковете S+1 … S+dur, т.е. същите dur тика, изместени с един.
   // Затова HOLD_END (в тик S+dur) идва преди последния замразен тик, а ново задържане
   // от същия тик замразява от S+dur+1 и двете не се застъпват.
+  private isVisible(id: ActiveId): boolean {
+    const v = this.entities.get(id)?.view();
+    return [v ?? []].flat().some((e) => e.id === id && e.visible);
+  }
+
   isFrozen(id: EntityId): boolean {
     return this.holds.some(
       (h) => h.id === id && this.tick > h.startTick && (h.durTicks === undefined || this.tick <= h.startTick + h.durTicks),
@@ -232,6 +246,12 @@ export class Sim implements SimApi {
 
   private emit(type: EventType, id?: EntityId): void {
     this.events.push(id === undefined ? { t: this.t, type } : { t: this.t, type, id });
+    // STAR веднага след събитието, което дава звездата. Всяка най-много веднъж на пускане.
+    const star = STAR_OF[type];
+    if (star && !this.starGiven.has(star)) {
+      this.starGiven.add(star);
+      this.events.push({ t: this.t, type: 'STAR' });
+    }
   }
 }
 
