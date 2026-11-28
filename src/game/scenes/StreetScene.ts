@@ -7,7 +7,9 @@
 import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
-import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture } from '../render';
+import anchors from '../../../public/assets/anchors.json';
+import { LANE_DEG, simToBg, type Point } from '../bgTransform';
+import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
 import { StarsPanel } from '../ui/StarsPanel';
@@ -18,7 +20,8 @@ const ACTIVE_IDS = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog'])
 const TINT_FROZEN = 0x38bdf8;
 const TINT_HOVER = 0xfff08a;
 const HIT_PAD = 12;
-const VEHICLE_CLOCKWISE_ROTATION = 12; // +12 deg to align tires with road lines
+// Завъртане на превозните средства: посоката на лентата върху фона минус оста им в спрайта.
+const VEHICLE_ANGLE = LANE_DEG - VEHICLE_SPRITE_AXIS_DEG;
 
 interface SpriteRecord {
   sprite: Phaser.GameObjects.Sprite;
@@ -278,6 +281,7 @@ export class StreetScene extends Phaser.Scene {
 
     const isActive = ACTIVE_IDS.has(ent.id);
     const scale = meta.scale ?? 2.0;
+    const { x, y } = this.place(ent);
 
     // Try resolving texture
     const { textureKey } = resolveEntityTexture(ent.id, ent.anim, ent.dir, this.loadedKeys);
@@ -287,17 +291,17 @@ export class StreetScene extends Phaser.Scene {
     let placeholderLabel: Phaser.GameObjects.Text | undefined;
 
     if (textureKey && this.textures.exists(textureKey)) {
-      sprite = this.add.sprite(ent.x, ent.y, textureKey)
+      sprite = this.add.sprite(x, y, textureKey)
         .setOrigin(0.5, 1)
         .setScale(scale);
     } else {
       placeholder = this.add
-        .rectangle(ent.x, ent.y, meta.frameWidth * scale, meta.frameHeight * scale, meta.placeholderColor, 0.85)
+        .rectangle(x, y, meta.frameWidth * scale, meta.frameHeight * scale, meta.placeholderColor, 0.85)
         .setOrigin(0.5, 1)
         .setStrokeStyle(1, 0x000000);
 
       placeholderLabel = this.add
-        .text(ent.x, ent.y - (meta.frameHeight * scale) / 2, ent.id, {
+        .text(x, y - (meta.frameHeight * scale) / 2, ent.id, {
           fontFamily: 'monospace',
           fontSize: '11px',
           color: '#ffffff',
@@ -306,7 +310,7 @@ export class StreetScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
-      sprite = this.add.sprite(ent.x, ent.y, '__MISSING').setOrigin(0.5, 1).setVisible(false);
+      sprite = this.add.sprite(x, y, '__MISSING').setOrigin(0.5, 1).setVisible(false);
     }
 
     // Interactivity: active entities only
@@ -350,25 +354,26 @@ export class StreetScene extends Phaser.Scene {
     const scale = meta?.scale ?? 2.0;
 
     // 1. Position & Depth
-    // Ground point is (x, y) -> origin (0.5, 1) and depth = y
+    // Ground point is (x, y) on bg.png -> origin (0.5, 1) and depth = y
     // Cup stays on top (depth 10000)
-    let depth = ent.y;
+    const pos = this.place(ent);
+    let depth = pos.y;
     if (ent.id === 'cup') depth = 10000;
-    if (ent.id === 'puddle') depth = ent.y - 10;
+    if (ent.id === 'puddle') depth = pos.y - 10;
     if (ent.id === 'granny') depth = 350; // Inside window sill
 
     // Frozen subtle wobble
-    let renderX = ent.x;
+    let renderX = pos.x;
     if (ent.frozen) {
       const wobble = Math.sin(this.time.now / 40) * 2;
       renderX += wobble;
     }
 
-    rec.sprite.setPosition(renderX, ent.y).setDepth(depth);
+    rec.sprite.setPosition(renderX, pos.y).setDepth(depth);
     if (rec.placeholder) {
-      rec.placeholder.setPosition(renderX, ent.y).setDepth(depth);
+      rec.placeholder.setPosition(renderX, pos.y).setDepth(depth);
       rec.placeholderLabel
-        ?.setPosition(renderX, ent.y - ((meta?.frameHeight ?? 64) * scale) / 2)
+        ?.setPosition(renderX, pos.y - ((meta?.frameHeight ?? 64) * scale) / 2)
         .setDepth(depth + 0.1);
     }
 
@@ -393,8 +398,8 @@ export class StreetScene extends Phaser.Scene {
 
     // 3. Rotation (vehicles tilted clockwise to match road slope, tree topples, ball rolls)
     if (meta?.isVehicle) {
-      rec.sprite.setAngle(VEHICLE_CLOCKWISE_ROTATION);
-      rec.placeholder?.setAngle(VEHICLE_CLOCKWISE_ROTATION);
+      rec.sprite.setAngle(VEHICLE_ANGLE);
+      rec.placeholder?.setAngle(VEHICLE_ANGLE);
     } else if (ent.angle !== undefined) {
       rec.sprite.setAngle(ent.angle);
       rec.placeholder?.setAngle(ent.angle);
@@ -426,8 +431,13 @@ export class StreetScene extends Phaser.Scene {
     // 5. HoldRing gauge
     if (rec.ring) {
       const hh = ((meta?.frameHeight ?? 64) * scale) / 2;
-      rec.ring.update(ent.x, ent.y, hh, ent.holdProgress ?? 0, ent.frozen);
+      rec.ring.update(pos.x, pos.y, hh, ent.holdProgress ?? 0, ent.frozen);
     }
+  }
+
+  // Къде на фона се рисува елементът (точка на земята).
+  private place(ent: EntityView): Point {
+    return simToBg(ent.x, ent.y);
   }
 
   private destroyRecord(rec: SpriteRecord): void {
@@ -535,6 +545,25 @@ export class StreetScene extends Phaser.Scene {
       } else {
         this.debugGfx.lineBetween(lane.x0, 0, lane.x1, 720);
       }
+    }
+
+    // Опорните точки на симулацията (anchors.json) след simToBg, в зелено.
+    // Трябва да паднат върху червените (bg-anchors.json).
+    for (const [id, a] of Object.entries(anchors)) {
+      const p = simToBg(a.x, a.y);
+      this.debugGfx.lineStyle(2, 0x22c55e, 1);
+      this.debugGfx.strokeCircle(p.x, p.y, 6);
+
+      const lbl = this.add
+        .text(p.x + 6, p.y + 4, id, {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          color: '#4ade80',
+          backgroundColor: '#000000cc',
+          padding: { x: 3, y: 1 },
+        })
+        .setDepth(9401);
+      this.debugLabels.push(lbl);
     }
 
     // Anchors

@@ -5,6 +5,12 @@
 
 import type { Dir, EntityId } from '../sim/types';
 
+// Под какъв ъгъл (градуси, по часовника) е надлъжната ос на превозните средства в спрайтовете.
+// Нарисувани са по-полегато от пътя: при 36° завъртането спрямо лентата (~48° след bgTransform)
+// излиза около +12°, колкото колежката е нагласила на ръка спрямо нарисуваните ленти.
+// Колелата сами са около 24°, но при пълно завъртане каросерията изглежда наклонена.
+export const VEHICLE_SPRITE_AXIS_DEG = 36;
+
 export interface StripDef {
   key: string; // Phaser texture key e.g. "p1_walk_dl"
   path: string; // Assets path e.g. "assets/sprites/p1/walk_dl.png"
