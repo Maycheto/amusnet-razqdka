@@ -14,7 +14,8 @@ function frozen(sim: Sim, id: string): boolean {
 }
 
 describe('задържане', () => {
-  it('натиснато на 2.0, пуснато на 3.3 → dur 2, замразен до 4.0, HOLD_END на 4.0', () => {
+  // Замразен е от тика след натискането (2.0 + 1 тик) до 4.0 + 1 тик включително: пак 2 сек.
+  it('натиснато на 2.0, пуснато на 3.3 → dur 2, замразен до 4.0 + 1 тик, HOLD_END на 4.0', () => {
     const sim = new Sim();
     runTo(sim, 2.0);
     expect(sim.beginHold('p1')).toBe(true);
@@ -22,9 +23,9 @@ describe('задържане', () => {
     sim.endHold('p1');
     expect(sim.state().holds).toEqual([{ id: 'p1', start: 2, dur: 2 }]);
 
-    runTo(sim, 4.0 - 1 / TPS);
-    expect(frozen(sim, 'p1')).toBe(true);
     runTo(sim, 4.0);
+    expect(frozen(sim, 'p1')).toBe(true);
+    runTo(sim, 4.0 + 1 / TPS);
     expect(frozen(sim, 'p1')).toBe(false);
 
     expect(sim.drainEvents()).toEqual([
@@ -40,6 +41,9 @@ describe('задържане', () => {
     runTo(sim, 6.0);
     sim.endHold('dog');
     expect(sim.state().holds[0].dur).toBe(1);
+    // Последният замразен тик е 6.0 (задържането започва да важи от тика след 5.0).
+    expect(frozen(sim, 'dog')).toBe(true);
+    runTo(sim, 6.0 + 1 / TPS);
     expect(frozen(sim, 'dog')).toBe(false);
   });
 
