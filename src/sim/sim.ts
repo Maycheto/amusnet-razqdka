@@ -1,6 +1,10 @@
 // Истинската симулация (раздели 2.2, 2.3, 5.3, 8.2). Засега без логика на обектите.
-import { CARS, DT, T_END } from './config';
+import { CARS, DT, MEET_R, P1 as P1_CFG, T_END } from './config';
 import type { Entity, SimContext } from './entities/entity';
+import { Bus } from './entities/bus';
+import { Light } from './entities/light';
+import { P1 } from './entities/p1';
+import { P2 } from './entities/p2';
 import { createStubs } from './entities/stubs';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
 
@@ -37,13 +41,14 @@ interface HoldTicks {
 
 export class Sim implements SimApi {
   private tick = 0;
-  private light: 'green' | 'red' = 'green';
+  private readonly lightEntity = new Light();
   private readonly entities = new Map<EntityId, Entity>();
   // Локалното време на активните елементи (раздел 2.2), също в цели тикове.
   private readonly ltTick: Record<ActiveId, number> = {
     p1: 0, tree: 0, granny: 0, bus: 0, p2: 0, dog: 0,
   };
   private readonly holds: HoldTicks[] = [];
+  private met = false;
   private events: SimEvent[] = [];
 
   private readonly holdsEnabled: boolean;
@@ -53,14 +58,16 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of createStubs()) this.entities.set(e.id, e);
+    for (const e of [new P1(), new Bus(), this.lightEntity, new P2(), ...createStubs()]) {
+      this.entities.set(e.id, e);
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const sim = this;
     this.ctx = {
       get t() { return sim.t; },
       get tick() { return sim.tick; },
-      get light() { return sim.light; },
+      get light() { return sim.lightEntity.color; },
       lt: (id) => this.lt(id),
       isFrozen: (id) => this.isFrozen(id),
       emit: (type, id) => this.emit(type, id),
@@ -84,7 +91,11 @@ export class Sim implements SimApi {
       if (slot === 'cars') {
         for (const c of CARS) this.entities.get(c.id)?.update(this.ctx);
       } else if (slot === 'meet') {
-        // Проверката за среща (R12) идва по-късно.
+        this.checkMeet();
+      } else if (slot === 'bus') {
+        // "автобус (и светофар)": светофарът веднага след автобуса, за да види clearedAt в същия тик.
+        this.entities.get('bus')?.update(this.ctx);
+        this.lightEntity.update(this.ctx);
       } else {
         this.entities.get(slot)?.update(this.ctx);
       }
@@ -101,10 +112,10 @@ export class Sim implements SimApi {
   state(): SimState {
     return {
       t: this.t,
-      light: this.light,
+      light: this.lightEntity.color,
       entities: [...this.entities.values()].flatMap((e) => e.view()).map((v) => this.withHold(v)),
       holds: this.holds.map((h) => this.toHold(h)),
-      stars: { hair: false, crash: false, meet: false },
+      stars: { hair: false, crash: false, meet: this.met },
       canHold: this.canHold(),
     };
   }
@@ -170,6 +181,23 @@ export class Sim implements SimApi {
   private toHold(h: HoldTicks): Hold {
     const ticks = h.durTicks ?? Math.max(TPS, Math.ceil((this.tick - h.startTick) / TPS) * TPS);
     return { id: h.id, start: h.startTick / TPS, dur: Math.min(3, ticks / TPS) as Hold['dur'] };
+  }
+
+  // R12: p1 и p2 на по-малко от MEET_R по s и по q, p1 не е в автобуса → MEET (★).
+  // И двамата спират за P1.TALK сек. и после продължават, откъдето са спрели.
+  private checkMeet(): void {
+    if (this.met) return;
+    const p1 = this.entities.get('p1') as P1 | undefined;
+    const p2 = this.entities.get('p2') as P2 | undefined;
+    if (!p1 || !p2 || p1.current === 'in_bus') return;
+    const a = p1.position;
+    const b = p2.position;
+    if (Math.abs(a.s - b.s) < MEET_R && Math.abs(a.q - b.q) < MEET_R) {
+      this.met = true;
+      this.emit('MEET');
+      p1.interrupt('meet_talk', P1_CFG.TALK);
+      p2.talk(P1_CFG.TALK);
+    }
   }
 
   private emit(type: EventType, id?: EntityId): void {
