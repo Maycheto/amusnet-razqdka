@@ -2,6 +2,7 @@
 import { CARS, DT, T_END } from './config';
 import type { Entity, SimContext } from './entities/entity';
 import { Bus } from './entities/bus';
+import { Light } from './entities/light';
 import { P1 } from './entities/p1';
 import { createStubs } from './entities/stubs';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
@@ -39,7 +40,7 @@ interface HoldTicks {
 
 export class Sim implements SimApi {
   private tick = 0;
-  private light: 'green' | 'red' = 'green';
+  private readonly lightEntity = new Light();
   private readonly entities = new Map<EntityId, Entity>();
   // Локалното време на активните елементи (раздел 2.2), също в цели тикове.
   private readonly ltTick: Record<ActiveId, number> = {
@@ -55,14 +56,14 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of [new P1(), new Bus(), ...createStubs()]) this.entities.set(e.id, e);
+    for (const e of [new P1(), new Bus(), this.lightEntity, ...createStubs()]) this.entities.set(e.id, e);
 
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const sim = this;
     this.ctx = {
       get t() { return sim.t; },
       get tick() { return sim.tick; },
-      get light() { return sim.light; },
+      get light() { return sim.lightEntity.color; },
       lt: (id) => this.lt(id),
       isFrozen: (id) => this.isFrozen(id),
       emit: (type, id) => this.emit(type, id),
@@ -87,6 +88,10 @@ export class Sim implements SimApi {
         for (const c of CARS) this.entities.get(c.id)?.update(this.ctx);
       } else if (slot === 'meet') {
         // Проверката за среща (R12) идва по-късно.
+      } else if (slot === 'bus') {
+        // "автобус (и светофар)": светофарът веднага след автобуса, за да види clearedAt в същия тик.
+        this.entities.get('bus')?.update(this.ctx);
+        this.lightEntity.update(this.ctx);
       } else {
         this.entities.get(slot)?.update(this.ctx);
       }
@@ -103,7 +108,7 @@ export class Sim implements SimApi {
   state(): SimState {
     return {
       t: this.t,
-      light: this.light,
+      light: this.lightEntity.color,
       entities: [...this.entities.values()].flatMap((e) => e.view()).map((v) => this.withHold(v)),
       holds: this.holds.map((h) => this.toHold(h)),
       stars: { hair: false, crash: false, meet: false },

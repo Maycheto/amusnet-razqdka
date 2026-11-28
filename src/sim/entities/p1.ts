@@ -2,12 +2,12 @@
 import { GEO, GRANNY, P1 as CFG } from '../config';
 import { dirFromMove, pointAt, toScreen, type Path, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
+import type { Bus } from './bus';
 import type { Entity, SimContext } from './entity';
 
-// Състояния от таблицата в 4.2. at_stop е временно, докато не дойде R4.
-// boarding още не се ползва, но автобусът вече го проверява (раздел 4.5).
+// Състояния от таблицата в 4.2.
 export type P1State =
-  | 'sit' | 'stand' | 'walk' | 'wait_light' | 'at_stop' | 'boarding'
+  | 'sit' | 'stand' | 'walk' | 'wait_light' | 'boarding' | 'in_bus' | 'wait_stop'
   | InterruptState;
 
 // Временни състояния, след които Човек 1 продължава оттам, където е бил.
@@ -15,7 +15,8 @@ export type InterruptState = 'startle' | 'dazed' | 'climb' | 'shake' | 'meet_tal
 
 // Име на анимацията от таблица 9.3.
 const ANIM: Record<P1State, string> = {
-  sit: 'sit', stand: 'stand', walk: 'walk', wait_light: 'wait', at_stop: 'wait', boarding: 'board',
+  sit: 'sit', stand: 'stand', walk: 'walk', wait_light: 'wait',
+  boarding: 'board', in_bus: 'board', wait_stop: 'sad',
   startle: 'startle', dazed: 'dazed', climb: 'climb', shake: 'shake', meet_talk: 'talk',
 };
 
@@ -93,15 +94,21 @@ export class P1 implements Entity {
         this.walk(ctx, dt, lt);
         break;
       case 'wait_light':
+        // R3: тръгва само при червено за колите и празна пътека. Започнал ли е, довършва.
         if (ctx.light === 'red' && !crosswalkBlocked(ctx)) {
           this.path = CFG.PATH2;
           this.d = 0;
           this.enter('walk', lt);
         }
         break;
-      case 'at_stop':
       case 'boarding':
-        // TODO комит 3: R4 (boarding / wait_stop).
+        if (lt - this.stateStart >= CFG.BOARD - EPS) {
+          this.enter('in_bus', lt);
+          ctx.emit('P1_BOARDED', this.id);
+        }
+        break;
+      case 'in_bus':
+      case 'wait_stop':
         break;
       default:
         // Прекъсване: стои на място, докато изтече.
@@ -111,7 +118,8 @@ export class P1 implements Entity {
 
   view(): EntityView {
     const { x, y } = toScreen(this.pos);
-    return { id: this.id, x, y, anim: ANIM[this.state], dir: this.dir, visible: true, frozen: false };
+    const visible = this.state !== 'in_bus';
+    return { id: this.id, x, y, anim: ANIM[this.state], dir: this.dir, visible, frozen: false };
   }
 
   private walk(ctx: SimContext, dt: number, lt: number): void {
@@ -127,7 +135,16 @@ export class P1 implements Entity {
       ctx.emit('P1_UNDER_WINDOW', this.id);
     }
 
-    if (p.done) this.enter(this.path === CFG.PATH1 ? 'wait_light' : 'at_stop', lt);
+    if (!p.done) return;
+    if (this.path === CFG.PATH1) {
+      this.enter('wait_light', lt);
+    } else if (ctx.get<Bus>('bus')?.current === 'docked') {
+      // R4: качва се само ако автобусът е docked, когато стигне STOP.
+      this.enter('boarding', lt);
+    } else {
+      this.enter('wait_stop', lt);
+      ctx.emit('P1_MISSED_BUS', this.id);
+    }
   }
 
   private enter(state: P1State, lt: number): void {
