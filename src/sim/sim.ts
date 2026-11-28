@@ -1,0 +1,218 @@
+// Истинската симулация (раздели 2.2, 2.3, 5.3, 8.2). Засега без логика на обектите.
+import { CARS, DT, T_END } from './config';
+import type { Entity, SimContext } from './entities/entity';
+import { createStubs } from './entities/stubs';
+import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
+
+// Раздел 5.3: редът на обновяване в един тик.
+// ВНИМАНИЕ: смяната на реда променя резултатите (с по 1 кадър), а оттам и звездите.
+// 'bus' обновява и светофара. 'cars' са всички коли по реда в CARS. 'meet' е проверката за среща.
+export const UPDATE_ORDER = [
+  'tree', 'granny', 'cup', 'p1', 'boy', 'ball', 'bus', 'dog', 'p2', 'cars', 'meet',
+] as const;
+
+const ACTIVE_IDS: readonly ActiveId[] = ['p1', 'tree', 'granny', 'bus', 'p2', 'dog'];
+
+// Времето се пази в цели тикове, никога t += DT, защото натрупаната грешка
+// чупи сравнения като t >= 6.4. t = tick * DT се смята като tick / TPS:
+// същото е, но делението дава най-близкото число (384 / 60 === 6.4).
+const TPS = Math.round(1 / DT);
+const TICKS_END = Math.round(T_END * TPS);
+const MAX_HOLD_TICKS = 3 * TPS;
+
+export interface SimOptions {
+  // false при първото пускане на играта (раздел 2.1).
+  holdsEnabled?: boolean;
+  // 1 в MVP, до 3 в бонуса (раздел 2.2).
+  maxHolds?: number;
+}
+
+// Задържане в тикове. durTicks е undefined, докато бутонът е натиснат.
+interface HoldTicks {
+  id: ActiveId;
+  startTick: number;
+  durTicks?: number;
+  ended: boolean;
+}
+
+export class Sim implements SimApi {
+  private tick = 0;
+  private light: 'green' | 'red' = 'green';
+  private readonly entities = new Map<EntityId, Entity>();
+  // Локалното време на активните елементи (раздел 2.2), също в цели тикове.
+  private readonly ltTick: Record<ActiveId, number> = {
+    p1: 0, tree: 0, granny: 0, bus: 0, p2: 0, dog: 0,
+  };
+  private readonly holds: HoldTicks[] = [];
+  private events: SimEvent[] = [];
+
+  private readonly holdsEnabled: boolean;
+  private readonly maxHolds: number;
+  private readonly ctx: SimContext;
+
+  constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
+    this.holdsEnabled = holdsEnabled;
+    this.maxHolds = maxHolds;
+    for (const e of createStubs()) this.entities.set(e.id, e);
+
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const sim = this;
+    this.ctx = {
+      get t() { return sim.t; },
+      get tick() { return sim.tick; },
+      get light() { return sim.light; },
+      lt: (id) => this.lt(id),
+      isFrozen: (id) => this.isFrozen(id),
+      emit: (type, id) => this.emit(type, id),
+      get: <T extends Entity>(id: EntityId) => this.entities.get(id) as T | undefined,
+    };
+  }
+
+  private get t(): number {
+    return this.tick / TPS;
+  }
+
+  // Локалното време в секунди. За пасивните обекти е t. Публично за тестове.
+  lt(id: EntityId): number {
+    return isActive(id) ? this.ltTick[id] / TPS : this.t;
+  }
+
+  step(): void {
+    if (this.tick >= TICKS_END) return;
+
+    for (const slot of UPDATE_ORDER) {
+      if (slot === 'cars') {
+        for (const c of CARS) this.entities.get(c.id)?.update(this.ctx);
+      } else if (slot === 'meet') {
+        // Проверката за среща (R12) идва по-късно.
+      } else {
+        this.entities.get(slot)?.update(this.ctx);
+      }
+    }
+
+    // R1: замразеният елемент не увеличава lt.
+    for (const id of ACTIVE_IDS) {
+      if (!this.isFrozen(id)) this.ltTick[id]++;
+    }
+    this.tick++;
+    this.updateHold();
+  }
+
+  state(): SimState {
+    return {
+      t: this.t,
+      light: this.light,
+      entities: [...this.entities.values()].flatMap((e) => e.view()).map((v) => this.withHold(v)),
+      holds: this.holds.map((h) => this.toHold(h)),
+      stars: { hair: false, crash: false, meet: false },
+      canHold: this.canHold(),
+    };
+  }
+
+  drainEvents(): SimEvent[] {
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  beginHold(id: ActiveId): boolean {
+    if (!this.canHold()) return false;
+    this.holds.push({ id, startTick: this.tick, ended: false });
+    this.emit('HOLD_START', id);
+    return true;
+  }
+
+  // Раздел 2.2: dur = min(3, ceil(натиснати секунди)), минимум 1.
+  endHold(id: ActiveId): void {
+    const h = this.current();
+    if (!h || h.id !== id || h.durTicks !== undefined) return;
+    const pressed = this.tick - h.startTick;
+    h.durTicks = Math.min(3, Math.max(1, Math.ceil(pressed / TPS))) * TPS;
+    this.updateHold();
+  }
+
+  isFrozen(id: EntityId): boolean {
+    const h = this.current();
+    return h !== undefined && h.id === id;
+  }
+
+  // Текущото задържане: натиснато или пуснато, но още не изтекло.
+  private current(): HoldTicks | undefined {
+    const h = this.holds[this.holds.length - 1];
+    return h && !h.ended ? h : undefined;
+  }
+
+  private canHold(): boolean {
+    return this.holdsEnabled && this.holds.length < this.maxHolds && !this.current() && this.tick < TICKS_END;
+  }
+
+  // Пуска задържането на 3.0 сек. и отзамразява на start + dur.
+  private updateHold(): void {
+    const h = this.current();
+    if (!h) return;
+    if (h.durTicks === undefined && this.tick - h.startTick >= MAX_HOLD_TICKS) {
+      h.durTicks = MAX_HOLD_TICKS;
+    }
+    if (h.durTicks !== undefined && this.tick >= h.startTick + h.durTicks) {
+      h.ended = true;
+      this.emit('HOLD_END', h.id);
+    }
+  }
+
+  // Докато се задържа: frozen и holdProgress се слагат тук, не във всеки обект.
+  private withHold(v: EntityView): EntityView {
+    const h = this.current();
+    if (!h || h.id !== v.id) return { ...v, frozen: false, holdProgress: undefined };
+    return { ...v, frozen: true, holdProgress: Math.min(3, (this.tick - h.startTick) / TPS) };
+  }
+
+  // За текущото задържане без endHold dur е колкото би било, ако се пусне сега.
+  private toHold(h: HoldTicks): Hold {
+    const ticks = h.durTicks ?? Math.max(TPS, Math.ceil((this.tick - h.startTick) / TPS) * TPS);
+    return { id: h.id, start: h.startTick / TPS, dur: Math.min(3, ticks / TPS) as Hold['dur'] };
+  }
+
+  private emit(type: EventType, id?: EntityId): void {
+    this.events.push(id === undefined ? { t: this.t, type } : { t: this.t, type, id });
+  }
+}
+
+// Пуска цялата симулация с даден списък задържания и връща Sim и всички събития.
+// beginHold се вика в тика, в който t достига hold.start, а endHold точно
+// hold.dur секунди по-късно, така че dur излиза същото.
+export function runSim(holds: Hold[], tEnd = T_END): { sim: Sim; events: SimEvent[] } {
+  const sim = new Sim({ maxHolds: holds.length || 1 });
+  const plan = [...holds]
+    .sort((a, b) => a.start - b.start)
+    .map((h) => ({ id: h.id, begin: Math.round(h.start * TPS), end: Math.round((h.start + h.dur) * TPS) }));
+  const endTick = Math.min(TICKS_END, Math.round(tEnd * TPS));
+  const events: SimEvent[] = [];
+
+  let next = 0;
+  let pending: (typeof plan)[number] | undefined;
+  for (let tick = 0; tick <= endTick; tick++) {
+    // Първо пускаме, после натискаме: следващото задържане може да започне в тика, в който свършва предишното.
+    if (pending && tick === pending.end) {
+      sim.endHold(pending.id);
+      pending = undefined;
+    }
+    if (next < plan.length && tick === plan[next].begin) {
+      if (!sim.beginHold(plan[next].id)) {
+        throw new Error(`simulate: beginHold('${plan[next].id}') на t=${tick / TPS} не е позволен`);
+      }
+      pending = plan[next++];
+    }
+    events.push(...sim.drainEvents());
+    if (tick < endTick) sim.step();
+  }
+  return { sim, events };
+}
+
+// Раздел 9.1: за тестове и повторения (раздел 7.3).
+export function simulate(holds: Hold[], tEnd = T_END): SimEvent[] {
+  return runSim(holds, tEnd).events;
+}
+
+function isActive(id: EntityId): id is ActiveId {
+  return (ACTIVE_IDS as readonly EntityId[]).includes(id);
+}

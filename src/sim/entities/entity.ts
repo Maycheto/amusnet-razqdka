@@ -1,0 +1,26 @@
+import type { EntityId, EntityView, EventType } from '../types';
+
+// Това, което Sim дава на обектите в един тик.
+export interface SimContext {
+  // Глобалното време в секунди: t = tick * DT.
+  readonly t: number;
+  // Номерът на текущия тик (цяло число).
+  readonly tick: number;
+  // Светофарът за колите.
+  readonly light: 'green' | 'red';
+  // Локалното време на обекта в секунди (раздел 2.2). За пасивните е t.
+  lt(id: EntityId): number;
+  // Дали обектът е замразен от задържане.
+  isFrozen(id: EntityId): boolean;
+  // Добавя събитие с текущото t в опашката.
+  emit(type: EventType, id?: EntityId): void;
+  // Друг обект в сцената, или undefined, ако го няма (например чашата преди да падне).
+  get<T extends Entity>(id: EntityId): T | undefined;
+}
+
+// Един обект в симулацията. Не знае нищо за спрайтове.
+export interface Entity {
+  readonly id: EntityId;
+  update(ctx: SimContext): void;
+  view(): EntityView | EntityView[];
+}
