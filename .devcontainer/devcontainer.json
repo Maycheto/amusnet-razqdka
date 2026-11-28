@@ -1,0 +1,19 @@
+{
+  "name": "snooze-dev",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "app",
+  "workspaceFolder": "/app",
+  "remoteUser": "node",
+  // Не пуска CMD от Dockerfile (npm install && npm run dev), а държи контейнера жив.
+  "overrideCommand": true,
+  // Контейнерът остава да работи и след затваряне на VS Code.
+  "shutdownAction": "none",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "vitest.explorer"
+      ]
+    }
+  }
+}
