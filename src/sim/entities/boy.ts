@@ -5,7 +5,7 @@ import type { Dir, EntityView } from '../types';
 import type { Entity, SimContext } from './entity';
 import type { Puddle } from './puddle';
 
-export type BoyState = 'walk' | 'flinch' | 'park';
+export type BoyState = 'walk' | 'flinch' | 'slip' | 'park';
 
 // Раздел 3.3: BOY_START → J → PARK_ENTRY (няма ги в config.ts).
 const PATH: Path = [[175, GEO.LSW], [930, GEO.LSW], [980, 40]];
@@ -13,10 +13,13 @@ const PATH: Path = [[175, GEO.LSW], [930, GEO.LSW], [980, 40]];
 // Ръбът на локвата откъм момчето.
 const PUDDLE_EDGE = GEO.W_S - GRANNY.PUDDLE_R;
 
+// Последните толкова секунди от подхлъзването са anim 'getup'. Не е в спецификацията.
+const GETUP = 0.5;
+
 const EPS = 1e-9;
 
 // Какво ще направи при локвата. Решава се веднъж, в тика, в който локвата се появи.
-type PuddlePlan = 'around' | null;
+type PuddlePlan = 'around' | 'slip' | null;
 
 export class Boy implements Entity {
   readonly id = 'boy' as const;
@@ -31,6 +34,7 @@ export class Boy implements Entity {
   private planDecided = false;
   private aroundFired = false;
   private pendingCoffee = false;
+  private ballAt: number | null = null;
 
   get current(): BoyState {
     return this.state;
@@ -67,6 +71,14 @@ export class Boy implements Entity {
       case 'flinch':
         if (t >= this.until - EPS) this.state = 'walk';
         break;
+      case 'slip':
+        // R8: топката се изтъркаля BALL_DELAY сек. след подхлъзването.
+        if (this.ballAt !== null && t >= this.ballAt - EPS) {
+          this.ballAt = null;
+          this.dropBall(ctx);
+        }
+        if (t >= this.until - EPS) this.state = 'walk';
+        break;
       case 'park':
         break;
     }
@@ -74,16 +86,19 @@ export class Boy implements Entity {
 
   view(): EntityView {
     const { x, y } = toScreen(this.pos);
-    const anim = this.state === 'park' ? 'walk' : this.state;
+    let anim: string = this.state === 'park' ? 'walk' : this.state;
+    if (this.state === 'slip' && this.prevT >= this.until - GETUP - EPS) anim = 'getup';
     return { id: this.id, x, y, anim, dir: this.dir, visible: this.state !== 'park', frozen: false };
   }
 
   // R7 точка 3: в момента на PUDDLE. По-далеч от SLIP_FAR преди W → вижда я и я заобикаля.
+  // Между HIT_R и SLIP_FAR → не успява да реагира и ще се подхлъзне (R8).
   private decidePuddle(ctx: SimContext): void {
     if (this.planDecided || !ctx.get<Puddle>('puddle')) return;
     this.planDecided = true;
     const before = GEO.W_S - this.pos.s;
     if (before > GRANNY.SLIP_FAR + EPS) this.plan = 'around';
+    else if (before > GRANNY.HIT_R + EPS) this.plan = 'slip';
   }
 
   private walk(ctx: SimContext, dt: number): void {
@@ -97,6 +112,17 @@ export class Boy implements Entity {
     if (this.plan === 'around' && !this.aroundFired && this.pos.s >= PUDDLE_EDGE - EPS) {
       this.aroundFired = true;
       ctx.emit('BOY_STEPS_AROUND', this.id);
+    }
+    // R8: стига ръба на прясната локва → BOY_SLIPS, пада за BOY.SLIP сек. на ръба.
+    if (this.plan === 'slip' && this.pos.s >= PUDDLE_EDGE - EPS) {
+      this.plan = null;
+      this.d -= this.pos.s - PUDDLE_EDGE;
+      this.pos = { s: PUDDLE_EDGE, q: this.pos.q };
+      this.state = 'slip';
+      this.until = ctx.t + BOY.SLIP;
+      this.ballAt = ctx.t + BOY.BALL_DELAY;
+      ctx.emit('BOY_SLIPS', this.id);
+      return;
     }
     if (p.done) this.state = 'park';
   }
