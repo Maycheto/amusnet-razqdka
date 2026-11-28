@@ -39,9 +39,13 @@ describe('топка (R9)', () => {
     expect(ball.obstaclePoint()).toBeNull();
   });
 
-  it('кола само до s ± BALL.R също я спира, по-далеч не', () => {
-    expect(rollBall(720 + BALL.R, 720).events.some((e) => e.type === 'BALL_BOUNCES_OFF')).toBe(true);
-    expect(rollBall(720 + BALL.R + 1, 720).events.some((e) => e.type === 'BALL_BOUNCES_OFF')).toBe(false);
+  it('отскача само ако центърът е под тялото (front − LEN … front), без BALL.R', () => {
+    const bounces = (s: number) => rollBall(s, 720).events.some((e) => e.type === 'BALL_BOUNCES_OFF');
+    expect(bounces(720)).toBe(true);
+    expect(bounces(720 - CAR.LEN)).toBe(true);
+    expect(bounces(720 + 1)).toBe(false);
+    expect(bounces(720 + BALL.R)).toBe(false);
+    expect(bounces(720 - CAR.LEN - 1)).toBe(false);
   });
 
   it('без кола отпред → пречка по платното и спира на десния тротоар', () => {

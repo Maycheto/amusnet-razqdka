@@ -45,8 +45,9 @@ export class Ball implements Entity {
 
     let next = this.q + BALL.V * dt;
     // R9: в момента на влизане в лента D кола е точно пред нея → отскача и спира на бордюра.
+    // „Точно пред нея“ = центърът на топката е под тялото на колата (от front − LEN до front), без BALL.R.
     // Лента U не се проверява: топката вече е на платното и няма бордюр, на който да спре.
-    if (this.q < CURB - EPS && next >= CURB - EPS && carCovers(ctx, 'D', this.s, BALL.R)) {
+    if (this.q < CURB - EPS && next >= CURB - EPS && carCovers(ctx, 'D', this.s, 0)) {
       this.roll(CURB - this.q);
       this.q = CURB;
       this.state = 'rest';
