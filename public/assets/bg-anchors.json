@@ -1,0 +1,18 @@
+{
+  "BENCH": { "x": 390, "y": 625, "desc": "Park wooden bench - Person 1 start" },
+  "PARK_EXIT": { "x": 675, "y": 560, "desc": "Park path exit onto left sidewalk" },
+  "TREE_BASE": { "x": 715, "y": 545, "desc": "Interactive tree trunk base" },
+  "TREE_FALLEN": { "x": 915, "y": 525, "desc": "Tree falls onto Lane D street asphalt" },
+  "GRANNY_WINDOW": { "x": 262, "y": 158, "desc": "Middle of the bottom edge of the open window (granny stands here)" },
+  "W": { "x": 485, "y": 325, "desc": "Sidewalk outside yellow building (coffee landing spot)" },
+  "BOY_START": { "x": 60, "y": 395, "desc": "Boy start on tiled sidewalk" },
+  "PARK_ENTRY": { "x": 765, "y": 590, "desc": "Park entry for boy" },
+  "CW_L": { "x": 605, "y": 365, "desc": "Zebra crosswalk left sidewalk edge" },
+  "CW_R": { "x": 865, "y": 215, "desc": "Zebra crosswalk right curb edge" },
+  "STOP": { "x": 795, "y": 130, "desc": "Bus stop shelter on right sidewalk" },
+  "BUS_DOCK": { "x": 683, "y": 129, "desc": "Bus stopping point in Lane U beside shelter" },
+  "LIGHT": { "x": 929, "y": 234, "desc": "Traffic light post on right tiled sidewalk" },
+  "DOG_START": { "x": 892, "y": 190, "desc": "Dog initial position on right tiled sidewalk" },
+  "P2_START": { "x": 1008, "y": 353, "desc": "Person 2 start on right tiled sidewalk" },
+  "P2_TOP": { "x": 746, "y": 64, "desc": "Person 2 phone call on upper right sidewalk" }
+}

@@ -1,9 +1,10 @@
 // Тук, а не в src/sim/, защото src/sim не трябва да зависи от Vite.
 import { MockSim } from './sim/mockSim';
-import { Sim } from './sim/sim';
+import { Sim, type SimOptions } from './sim/sim';
 import type { SimApi } from './sim/types';
 
 // VITE_USE_MOCK_SIM=false → истинската Sim, иначе (true или липсва) → MockSim.
-export function createSim(): SimApi {
-  return import.meta.env.VITE_USE_MOCK_SIM === 'false' ? new Sim() : new MockSim();
+// MockSim игнорира опциите.
+export function createSim(opts?: Pick<SimOptions, 'holdsEnabled'>): SimApi {
+  return import.meta.env.VITE_USE_MOCK_SIM === 'false' ? new Sim(opts) : new MockSim();
 }

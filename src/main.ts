@@ -6,6 +6,8 @@ new Phaser.Game({
   parent: 'app',
   width: 1280,
   height: 720,
+  pixelArt: true,
+  backgroundColor: '#111111',
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
