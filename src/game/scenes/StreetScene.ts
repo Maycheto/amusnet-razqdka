@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
-import { LANE_DEG, simToBg, type Point } from '../bgTransform';
+import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
@@ -60,6 +60,9 @@ export class StreetScene extends Phaser.Scene {
 
   // Anchors for debug
   private anchorsData: Record<string, { x: number; y: number; desc: string }> = {};
+
+  // За placeOnBg: t на CUP_DROP и дали p1 е минал J. Нулира се при R.
+  private placeCtx: PlaceCtx = { p1PassedJ: false };
 
   // Controls & Pause text
   private pauseBanner!: Phaser.GameObjects.Text;
@@ -220,6 +223,7 @@ export class StreetScene extends Phaser.Scene {
       this.timeline.recordEvents(events);
 
       for (const ev of events) {
+        if (ev.type === 'CUP_DROP') this.placeCtx.cupDropT = ev.t;
         if (ev.type === 'MEET') {
           this.hiBubble.setPosition(885, 110).setVisible(true);
         }
@@ -248,16 +252,20 @@ export class StreetScene extends Phaser.Scene {
   private syncScene(state: SimState): void {
     const activeOnScreen = new Set<EntityId>();
 
+    const p1 = state.entities.find((e) => e.id === 'p1');
+    if (p1 && !this.placeCtx.p1PassedJ && p1BenchProgress(p1) >= 1) this.placeCtx.p1PassedJ = true;
+
     for (const ent of state.entities) {
       if (!ent.visible) continue;
       activeOnScreen.add(ent.id);
 
+      const pos = placeOnBg(ent, state, this.placeCtx);
       let record = this.records.get(ent.id);
       if (!record) {
-        record = this.createRecord(ent);
+        record = this.createRecord(ent, pos);
         this.records.set(ent.id, record);
       }
-      this.updateRecord(record, ent, state.canHold);
+      this.updateRecord(record, ent, pos, state.canHold);
     }
 
     // Clean up vanished entities
@@ -269,7 +277,7 @@ export class StreetScene extends Phaser.Scene {
     }
   }
 
-  private createRecord(ent: EntityView): SpriteRecord {
+  private createRecord(ent: EntityView, { x, y }: Placed): SpriteRecord {
     const meta = KIND_META[ent.id] ?? {
       frameWidth: 48,
       frameHeight: 64,
@@ -281,7 +289,6 @@ export class StreetScene extends Phaser.Scene {
 
     const isActive = ACTIVE_IDS.has(ent.id);
     const scale = meta.scale ?? 2.0;
-    const { x, y } = this.place(ent);
 
     // Try resolving texture
     const { textureKey } = resolveEntityTexture(ent.id, ent.anim, ent.dir, this.loadedKeys);
@@ -348,7 +355,7 @@ export class StreetScene extends Phaser.Scene {
     return { sprite, placeholder, placeholderLabel, ring, id: ent.id };
   }
 
-  private updateRecord(rec: SpriteRecord, ent: EntityView, canHold: boolean): void {
+  private updateRecord(rec: SpriteRecord, ent: EntityView, pos: Placed, canHold: boolean): void {
     const meta = KIND_META[ent.id];
     const isActive = ACTIVE_IDS.has(ent.id);
     const scale = meta?.scale ?? 2.0;
@@ -356,7 +363,6 @@ export class StreetScene extends Phaser.Scene {
     // 1. Position & Depth
     // Ground point is (x, y) on bg.png -> origin (0.5, 1) and depth = y
     // Cup stays on top (depth 10000)
-    const pos = this.place(ent);
     let depth = pos.y;
     if (ent.id === 'cup') depth = 10000;
     if (ent.id === 'puddle') depth = pos.y - 10;
@@ -400,9 +406,9 @@ export class StreetScene extends Phaser.Scene {
     if (meta?.isVehicle) {
       rec.sprite.setAngle(VEHICLE_ANGLE);
       rec.placeholder?.setAngle(VEHICLE_ANGLE);
-    } else if (ent.angle !== undefined) {
-      rec.sprite.setAngle(ent.angle);
-      rec.placeholder?.setAngle(ent.angle);
+    } else if (pos.angle !== undefined) {
+      rec.sprite.setAngle(pos.angle);
+      rec.placeholder?.setAngle(pos.angle);
     } else {
       rec.sprite.setAngle(0);
       rec.placeholder?.setAngle(0);
@@ -433,11 +439,6 @@ export class StreetScene extends Phaser.Scene {
       const hh = ((meta?.frameHeight ?? 64) * scale) / 2;
       rec.ring.update(pos.x, pos.y, hh, ent.holdProgress ?? 0, ent.frozen);
     }
-  }
-
-  // Къде на фона се рисува елементът (точка на земята).
-  private place(ent: EntityView): Point {
-    return simToBg(ent.x, ent.y);
   }
 
   private destroyRecord(rec: SpriteRecord): void {
@@ -492,6 +493,7 @@ export class StreetScene extends Phaser.Scene {
     this.speedBanner.setVisible(false);
     this.endContainer.setVisible(false);
     this.hiBubble.setVisible(false);
+    this.placeCtx = { p1PassedJ: false };
 
     this.syncScene(this.sim.state());
   }
