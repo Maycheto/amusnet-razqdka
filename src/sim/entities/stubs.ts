@@ -1,6 +1,6 @@
 // Временни обекти, които стоят неподвижно на началната си точка.
 // Ще ги заменяме един по един с истинските.
-import { DOG, GEO, TREE } from '../config';
+import { DOG, GEO } from '../config';
 import { toScreen } from '../geometry';
 import type { Dir, EntityId, EntityView } from '../types';
 import type { Entity } from './entity';
@@ -30,7 +30,6 @@ export class StubEntity implements Entity {
 
 export function createStubs(): Entity[] {
   return [
-    new StubEntity('tree', TREE.TRUNK[0], 'idle', 'dl'), // TREE_BASE
     new StubEntity('granny', [GEO.W_S, GEO.LSW], 'idle', 'dl'), // W
     new StubEntity('boy', BOY_START, 'walk', 'dr'),
     new StubEntity('dog', DOG.PATH[0], 'sit', 'dl'), // DOG_START
