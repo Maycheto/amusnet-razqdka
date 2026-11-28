@@ -2,6 +2,7 @@
 import { BOY, GEO, GRANNY } from '../config';
 import { dirFromMove, pointAt, toScreen, type Path, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
+import { Ball } from './ball';
 import type { Entity, SimContext } from './entity';
 import type { Puddle } from './puddle';
 
@@ -35,6 +36,7 @@ export class Boy implements Entity {
   private aroundFired = false;
   private pendingCoffee = false;
   private ballAt: number | null = null;
+  private ballDropped = false;
 
   get current(): BoyState {
     return this.state;
@@ -127,8 +129,11 @@ export class Boy implements Entity {
     if (p.done) this.state = 'park';
   }
 
-  // TODO стъпка 3: топката (ball.ts).
+  // R7/R8: изпуска топката на мястото си. Само веднъж.
   private dropBall(ctx: SimContext): void {
-    void ctx;
+    if (this.ballDropped) return;
+    this.ballDropped = true;
+    ctx.spawn(new Ball(this.pos.s, this.pos.q, ctx.t));
+    ctx.emit('BALL_ROLLS', 'ball');
   }
 }

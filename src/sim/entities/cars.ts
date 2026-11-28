@@ -210,6 +210,17 @@ function needDecel(v: number, vLead: number, d: number): number {
   return d <= EPS ? Infinity : dv2 / (2 * d);
 }
 
+// R9: тялото на кола в лентата (от предницата LEN назад) в момента покрива s ± r.
+// Ползват го кучето и топката, преди да влязат в лента.
+export function carCovers(ctx: SimContext, lane: Lane, s: number, r: number): boolean {
+  const sign = SIGN[lane];
+  return (ctx.get<Cars>('cars')?.list ?? []).some((c) => {
+    if (c.lane !== lane) return false;
+    const rear = c.front - sign * CAR.LEN;
+    return Math.max(c.front, rear) >= s - r && Math.min(c.front, rear) <= s + r;
+  });
+}
+
 // Видима, ако някоя част от колата (от предницата до задницата) е в 1280×720.
 function onScreen(front: number, rear: number, q: number): boolean {
   const a = toScreen({ s: front, q });
