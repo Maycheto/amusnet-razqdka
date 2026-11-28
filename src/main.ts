@@ -1,5 +1,14 @@
-const app = document.querySelector<HTMLDivElement>('#app');
+import Phaser from 'phaser';
+import { StreetScene } from './game/scenes/StreetScene';
 
-if (app) {
-  app.textContent = 'snooze бле';
-}
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'app',
+  width: 1280,
+  height: 720,
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  scene: [StreetScene],
+});
