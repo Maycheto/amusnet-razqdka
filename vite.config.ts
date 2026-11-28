@@ -22,7 +22,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // REPORT=1 пуска само генератора на docs/solutions.md (`npm run report:solutions`).
+    include: process.env.REPORT ? ['scripts/**/*.test.ts'] : ['src/**/*.test.ts'],
     // Пълният sweep отнема ~45 сек., затова е само в `npm run test:sweep` (SWEEP=1).
     exclude: process.env.SWEEP ? configDefaults.exclude : [...configDefaults.exclude, 'src/sim/sweep.test.ts'],
   },

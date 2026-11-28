@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:sweep": "SWEEP=1 vitest run src/sim/sweep.test.ts",
+    "report:solutions": "REPORT=1 vitest run scripts/solutions-report.test.ts",
     "lint": "eslint src"
   },
   "devDependencies": {

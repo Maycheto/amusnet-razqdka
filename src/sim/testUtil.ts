@@ -1,4 +1,5 @@
 // Помощни функции за тестовете на пъзела (стъпки, звезди). Само за *.test.ts.
+import { simulate } from './sim';
 import type { EventType, SimEvent } from './types';
 
 // start от a до b включително през step, закръглени до 0.1 (без 6.1000000001).
@@ -66,4 +67,15 @@ export function summarize(
     meet: mergeRanges(SWEEP_STARTS, star('meet')),
     refused: mergeRanges(SWEEP_STARTS, (i) => cells[i] === 'refused'),
   };
+}
+
+// Пуска всички start за даден елемент и dur. Отказан beginHold (невидим елемент) → 'refused'.
+export function sweepCells(id: SweepRow['id'], dur: SweepRow['dur']): SweepCell[] {
+  return SWEEP_STARTS.map((start) => {
+    try {
+      return starsOf(simulate([{ id, start, dur }]));
+    } catch {
+      return 'refused';
+    }
+  });
 }
