@@ -34,6 +34,12 @@ docker compose up
 
 `docker compose exec` работи само докато `docker compose up` върви в друг терминал.
 
+## VS Code в контейнера
+
+1. Инсталирай разширението [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers).
+2. Отвори папката на проекта, натисни `F1` и избери **Dev Containers: Reopen in Container**.
+3. VS Code работи вътре в контейнера и терминалът му е в `/app`, затова там `npm` команди се пускат директно.
+
 ## Проблеми на Windows
 
 ### Няма презареждане при запис
