@@ -8,6 +8,7 @@ import Phaser from 'phaser';
 export class StarsPanel {
   private panelBg: Phaser.GameObjects.Graphics;
   private headerText: Phaser.GameObjects.Text;
+  private holdsText: Phaser.GameObjects.Text;
   private taskLines: Phaser.GameObjects.Text[] = [];
 
   private readonly x = 860;
@@ -37,6 +38,17 @@ export class StarsPanel {
         color: '#94a3b8',
         fontStyle: 'bold',
       })
+      .setDepth(9101);
+
+    // Брояч на задържанията ("Holds: 1/3") вдясно на заглавния ред.
+    this.holdsText = scene.add
+      .text(this.x + this.w - 12, this.y + 8, '', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: '#38bdf8',
+        fontStyle: 'bold',
+      })
+      .setOrigin(1, 0)
       .setDepth(9101);
 
     this.TASKS.forEach((task, i) => {
@@ -69,9 +81,14 @@ export class StarsPanel {
     });
   }
 
+  public setHolds(text: string): void {
+    this.holdsText.setText(text);
+  }
+
   public destroy(): void {
     this.panelBg.destroy();
     this.headerText.destroy();
+    this.holdsText.destroy();
     for (const line of this.taskLines) line.destroy();
   }
 }

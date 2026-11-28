@@ -5,6 +5,7 @@
 
 import Phaser from 'phaser';
 import type { Hold, SimEvent } from '../../sim/types';
+import { HOLD_STYLE } from '../holds';
 
 export class Timeline {
   private gfx: Phaser.GameObjects.Graphics;
@@ -18,8 +19,12 @@ export class Timeline {
   private readonly barH = 10;
 
   private recordedEvents: Array<{ t: number; color: number }> = [];
+  // Етикетите на задържанията над лентата (по един на задържане, до MAX_HOLDS).
+  private holdLabels: Phaser.GameObjects.Text[] = [];
+  private scene: Phaser.Scene;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     this.gfx = scene.add.graphics().setDepth(9200);
     this.pillGfx = scene.add.graphics().setDepth(9200);
 
@@ -81,15 +86,22 @@ export class Timeline {
       this.gfx.lineBetween(tx, this.barY, tx, this.barY + this.barH);
     }
 
-    // 3. Blue hold bars
-    for (const h of holds) {
+    // 3. Всички задържания на пускането, всяко с цвета и етикета на героя.
+    holds.forEach((h, i) => {
+      const { label, color } = HOLD_STYLE[h.id];
       const hx = this.barX + (Math.min(30, h.start) / 30) * this.barW;
       const hw = Math.max(4, (h.dur / 30) * this.barW);
-      this.gfx.fillStyle(0x0284c7, 0.9);
+      this.gfx.fillStyle(color, 0.9);
       this.gfx.fillRoundedRect(hx, this.barY - 3, hw, this.barH + 6, 4);
-      this.gfx.lineStyle(1, 0x38bdf8, 1);
+      this.gfx.lineStyle(1, 0xf8fafc, 0.9);
       this.gfx.strokeRoundedRect(hx, this.barY - 3, hw, this.barH + 6, 4);
-    }
+      this.holdLabel(i)
+        .setText(label)
+        .setColor(`#${color.toString(16).padStart(6, '0')}`)
+        .setPosition(hx, this.barY - 5)
+        .setVisible(true);
+    });
+    for (let i = holds.length; i < this.holdLabels.length; i++) this.holdLabels[i].setVisible(false);
 
     // Active live hold
     if (activeHoldProgress) {
@@ -114,7 +126,20 @@ export class Timeline {
     this.gfx.strokeCircle(cursorX, this.barY + this.barH / 2, 6);
   }
 
+  private holdLabel(i: number): Phaser.GameObjects.Text {
+    while (this.holdLabels.length <= i) {
+      this.holdLabels.push(
+        this.scene.add
+          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '11px', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 })
+          .setOrigin(0, 1)
+          .setDepth(9201),
+      );
+    }
+    return this.holdLabels[i];
+  }
+
   public reset(): void {
+    for (const l of this.holdLabels) l.setVisible(false);
     this.recordedEvents = [];
     this.gfx.clear();
     this.timeText.setText('0.0s / 30.0s');
@@ -125,5 +150,6 @@ export class Timeline {
     this.pillGfx.destroy();
     this.timeText.destroy();
     this.legendText.destroy();
+    for (const l of this.holdLabels) l.destroy();
   }
 }

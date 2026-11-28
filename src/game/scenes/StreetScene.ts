@@ -5,13 +5,13 @@
 // ============================================================
 
 import Phaser from 'phaser';
-import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from '../../sim/types';
+import type { ActiveId, EntityId, EntityView, Hold, SimApi, SimEvent, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
 import { hiddenBehindBuilding, p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
-import { MAX_HOLDS } from '../holds';
+import { canStartHold, holdCounterText, holdListLines, MAX_HOLDS } from '../holds';
 import { entityDepth } from '../depth';
 import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
@@ -72,6 +72,7 @@ export class StreetScene extends Phaser.Scene {
   private endContainer!: Phaser.GameObjects.Container;
   private endSummaryText!: Phaser.GameObjects.Text;
   private endStarsText!: Phaser.GameObjects.Text;
+  private endHoldsText!: Phaser.GameObjects.Text;
 
   // Debug Overlay (Key D)
   private debugGfx!: Phaser.GameObjects.Graphics;
@@ -97,6 +98,10 @@ export class StreetScene extends Phaser.Scene {
 
   // Текущото задържане: свършва само при пускане на бутона на мишката (където и да е).
   private readonly holdInput = new HoldInput();
+  // false в първото пускане (само за гледане), после true.
+  private holdsEnabledRun = false;
+  // Може ли сега да започне ново задържане (holds.ts). Иначе нищо не се кликва и не свети при hover.
+  private canStartNow = false;
 
   constructor() {
     super('StreetScene');
@@ -217,6 +222,7 @@ export class StreetScene extends Phaser.Scene {
     // Клик и hover: собствен hit test по непрозрачната част на текущия кадър.
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length > 0) return; // бутонът на екрана "Край"
+      if (!this.canStartNow) return;
       const id = this.hitAt(p.x, p.y);
       if (id) this.holdInput.press(this.sim, id);
     });
@@ -283,7 +289,7 @@ export class StreetScene extends Phaser.Scene {
       this.releaseHolds();
       this.meetBubble = 'off';
       this.hiBubble.setVisible(false);
-      this.showEndScreen();
+      this.showEndScreen(this.sim.state().holds);
     }
   }
 
@@ -292,6 +298,10 @@ export class StreetScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   private syncScene(state: SimState): void {
     const activeOnScreen = new Set<EntityId>();
+
+    // До MAX_HOLDS последователни задържания: брояч до звездите и дали може ново.
+    this.canStartNow = canStartHold(state, MAX_HOLDS, this.holdsEnabledRun);
+    this.starsPanel.setHolds(holdCounterText(state.holds.length, MAX_HOLDS, this.holdsEnabledRun));
 
     const p1 = state.entities.find((e) => e.id === 'p1');
     if (p1 && !this.placeCtx.p1PassedJ && p1BenchProgress(p1) >= 1) this.placeCtx.p1PassedJ = true;
@@ -498,7 +508,7 @@ export class StreetScene extends Phaser.Scene {
   }
 
   private refreshHover(x: number, y: number): void {
-    const id = this.hitAt(x, y);
+    const id = this.canStartNow ? this.hitAt(x, y) : null;
     if (id === this.hovered) return;
     this.hovered = id;
     for (const rec of this.records.values()) this.applyLook(rec);
@@ -551,6 +561,7 @@ export class StreetScene extends Phaser.Scene {
     this.records.clear();
 
     // Всяко следващо пускане (R или бутонът на екрана "Край") е с до MAX_HOLDS задържания.
+    this.holdsEnabledRun = true;
     this.sim = createSim({ holdsEnabled: true, maxHolds: MAX_HOLDS });
     this.accumulator = 0;
     this.isPaused = false;
@@ -640,12 +651,12 @@ export class StreetScene extends Phaser.Scene {
 
     const modalBg = this.add.graphics();
     modalBg.fillStyle(0x020617, 0.94);
-    modalBg.fillRoundedRect(-240, -160, 480, 320, 12);
+    modalBg.fillRoundedRect(-240, -200, 480, 400, 12);
     modalBg.lineStyle(2, 0x38bdf8, 1);
-    modalBg.strokeRoundedRect(-240, -160, 480, 320, 12);
+    modalBg.strokeRoundedRect(-240, -200, 480, 400, 12);
 
     const title = this.add
-      .text(0, -120, 'RUN COMPLETE', {
+      .text(0, -160, 'RUN COMPLETE', {
         fontFamily: 'monospace',
         fontSize: '28px',
         color: '#f8fafc',
@@ -654,7 +665,7 @@ export class StreetScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.endStarsText = this.add
-      .text(0, -60, 'Stars: 0 / 3', {
+      .text(0, -105, 'Stars: 0 / 3', {
         fontFamily: 'monospace',
         fontSize: '20px',
         color: '#facc15',
@@ -663,7 +674,7 @@ export class StreetScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.endSummaryText = this.add
-      .text(0, 0, '', {
+      .text(0, -55, '', {
         fontFamily: 'sans-serif',
         fontSize: '14px',
         color: '#cbd5e1',
@@ -671,12 +682,23 @@ export class StreetScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    // Задържанията на пускането: герой, начало, секунди.
+    this.endHoldsText = this.add
+      .text(0, -15, '', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        color: '#e2e8f0',
+        align: 'center',
+        lineSpacing: 4,
+      })
+      .setOrigin(0.5, 0);
+
     const btnBg = this.add.graphics();
     btnBg.fillStyle(0x0284c7, 1);
-    btnBg.fillRoundedRect(-90, 80, 180, 44, 8);
+    btnBg.fillRoundedRect(-90, 110, 180, 44, 8);
 
     const btnText = this.add
-      .text(0, 102, 'Play Again (R)', {
+      .text(0, 132, 'Play Again (R)', {
         fontFamily: 'monospace',
         fontSize: '16px',
         color: '#ffffff',
@@ -685,15 +707,17 @@ export class StreetScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const hitArea = this.add
-      .rectangle(0, 102, 180, 44, 0x000000, 0)
+      .rectangle(0, 132, 180, 44, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     hitArea.on('pointerdown', () => this.restartGame());
 
-    this.endContainer.add([modalBg, title, this.endStarsText, this.endSummaryText, btnBg, btnText, hitArea]);
+    this.endContainer.add([modalBg, title, this.endStarsText, this.endSummaryText, this.endHoldsText, btnBg, btnText, hitArea]);
   }
 
-  // Показва натрупаните звезди от всички пускания, не само от това.
-  private showEndScreen(): void {
+  // Показва натрупаните звезди от всички пускания, не само от това, и задържанията на пускането.
+  private showEndScreen(holds: readonly Hold[]): void {
+    this.endHoldsText.setText(holdListLines(holds).join('\n'));
+
     const starCount = this.starStore.count;
 
     this.endStarsText.setText(`Stars Earned: ${starCount} / 3`);
