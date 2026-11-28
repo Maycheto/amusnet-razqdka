@@ -3,7 +3,7 @@
 import { DOG, GEO, P1, P2, TREE } from '../config';
 import { toScreen } from '../geometry';
 import type { Dir, EntityId, EntityView } from '../types';
-import type { Entity, SimContext } from './entity';
+import type { Entity } from './entity';
 
 type Point = readonly [s: number, q: number];
 
@@ -12,9 +12,8 @@ const BOY_START: Point = [175, GEO.LSW];
 // Раздел 4.5: в t = 0 предницата на автобуса е при s = 2035 (извън екрана), лента U.
 const BUS_START: Point = [2035, 295];
 
+// frozen и holdProgress ги слага Sim централно, затова тук frozen винаги е false.
 export class StubEntity implements Entity {
-  private frozen = false;
-
   constructor(
     readonly id: EntityId,
     private readonly at: Point,
@@ -23,13 +22,11 @@ export class StubEntity implements Entity {
     private readonly visible = true,
   ) {}
 
-  update(ctx: SimContext): void {
-    this.frozen = ctx.isFrozen(this.id);
-  }
+  update(): void {}
 
   view(): EntityView {
     const { x, y } = toScreen({ s: this.at[0], q: this.at[1] });
-    return { id: this.id, x, y, anim: this.anim, dir: this.dir, visible: this.visible, frozen: this.frozen };
+    return { id: this.id, x, y, anim: this.anim, dir: this.dir, visible: this.visible, frozen: false };
   }
 }
 
