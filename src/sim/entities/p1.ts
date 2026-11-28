@@ -1,9 +1,10 @@
 // Човек 1 (спецификация, раздел 4.2). Машина на състоянията, която чете само lt('p1').
-import { GEO, GRANNY, P1 as CFG } from '../config';
+import { GEO, GRANNY, P1 as CFG, TREE } from '../config';
 import { dirFromMove, pointAt, toScreen, type Path, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
 import type { Bus } from './bus';
 import type { Entity, SimContext } from './entity';
+import type { Tree } from './tree';
 
 // Състояния от таблицата в 4.2.
 export type P1State =
@@ -44,6 +45,11 @@ export class P1 implements Entity {
   private dir: Dir = 'dl';
   private underWindowFired = false;
 
+  // R5: дали вече е видял дървото паднало, дали го е ударило и дали го е прескочил.
+  private treeSeenDown = false;
+  private bonked = false;
+  private climbed = false;
+
   // Прекъсване: до кой lt трае и в кое състояние се връща.
   private interruptUntil = 0;
   private resumeTo: P1State = 'walk';
@@ -54,6 +60,11 @@ export class P1 implements Entity {
 
   get position(): RoadPoint {
     return this.pos;
+  }
+
+  // R6: дали вече е пуснал P1_UNDER_WINDOW. Бабата чете това.
+  get underWindow(): boolean {
+    return this.underWindowFired;
   }
 
   // Временно минава в друго състояние за seconds сек. После се връща в
@@ -67,12 +78,29 @@ export class P1 implements Entity {
   private pendingInterrupt: { state: InterruptState; seconds: number } | null = null;
 
   update(ctx: SimContext): void {
+    // Проверява се преди return-а за замразяване, иначе замразен p1 би видял
+    // удара по-късно, когато го пуснат.
+    const treeImpact = this.treeFellThisTick(ctx);
+
     // R1: замразеният не мърда и не пуска събития. lt му също стои.
     if (ctx.isFrozen(this.id)) return;
 
     const lt = ctx.lt(this.id);
     const dt = lt - this.prevLt;
     this.prevLt = lt;
+
+    // R5: замразен p1 не се стряска (раздел 7.2).
+    if (treeImpact) {
+      const tree = ctx.get<Tree>('tree')!;
+      if (tree.distToTrunk(this.pos) <= TREE.BONK_R + EPS) {
+        this.bonked = true;
+        ctx.emit('TREE_BONK_P1', this.id);
+        this.interrupt('dazed', CFG.DAZED);
+      } else if (this.state === 'walk') {
+        ctx.emit('P1_STARTLE', this.id);
+        this.interrupt('startle', CFG.STARTLE);
+      }
+    }
 
     if (this.pendingInterrupt) {
       const { state, seconds } = this.pendingInterrupt;
@@ -139,6 +167,16 @@ export class P1 implements Entity {
       ctx.emit('P1_UNDER_WINDOW', this.id);
     }
 
+    // R5: стига лежащото дърво → прескача го. Само веднъж и не след удар.
+    if (this.path === CFG.PATH1 && !this.bonked && !this.climbed) {
+      const tree = ctx.get<Tree>('tree');
+      if (tree?.isDown && tree.distToTrunk(this.pos) <= TREE.BONK_R + EPS) {
+        this.climbed = true;
+        ctx.emit('P1_CLIMB_TRUNK', this.id);
+        this.interrupt('climb', CFG.CLIMB);
+      }
+    }
+
     if (!p.done) return;
     if (this.path === CFG.PATH1) {
       this.enter('wait_light', lt);
@@ -149,6 +187,14 @@ export class P1 implements Entity {
       this.enter('wait_stop', lt);
       ctx.emit('P1_MISSED_BUS', this.id);
     }
+  }
+
+  // Дървото е преди p1 в UPDATE_ORDER, така че в тика на TREE_IMPACT вече е down.
+  // Първият тик, в който p1 го вижда down, е тикът на удара.
+  private treeFellThisTick(ctx: SimContext): boolean {
+    if (this.treeSeenDown || !ctx.get<Tree>('tree')?.isDown) return false;
+    this.treeSeenDown = true;
+    return true;
   }
 
   private enter(state: P1State, lt: number): void {
