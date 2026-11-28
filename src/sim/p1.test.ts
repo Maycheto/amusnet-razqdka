@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runSim, Sim } from './sim';
+import { runSim, Sim, simulate } from './sim';
+import type { EventType, SimEvent } from './types';
 
 function p1View(sim: Sim) {
   return sim.state().entities.find((e) => e.id === 'p1')!;
@@ -29,19 +30,47 @@ describe('Човек 1', () => {
     expect(firstAnimAt('walk')).toBeCloseTo(2.5, 1);
   });
 
-  it('P1_UNDER_WINDOW около t 7.8, само веднъж', () => {
+  // Раздел 4.1: стряскането на 7.2 го забавя с 1 сек.
+  it('P1_UNDER_WINDOW около t 8.8, само веднъж', () => {
     const events = runSim([]).events.filter((e) => e.type === 'P1_UNDER_WINDOW');
     expect(events).toHaveLength(1);
-    expect(Math.abs(events[0].t - 7.8)).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(events[0].t - 8.8)).toBeLessThanOrEqual(0.05);
   });
 
-  it('стига CW_L около t 9.7 и чака светофара', () => {
-    expect(Math.abs(firstAnimAt('wait') - 9.7)).toBeLessThanOrEqual(0.05);
+  it('стига CW_L около t 10.7 и чака светофара', () => {
+    expect(Math.abs(firstAnimAt('wait') - 10.7)).toBeLessThanOrEqual(0.05);
   });
 
+  // На 7.5 вече се стряска, така че задържането само удължава startle.
   it('замразен 3 сек. преди зоната → P1_UNDER_WINDOW 3 сек. по-късно', () => {
     const t0 = runSim([]).events.find((e) => e.type === 'P1_UNDER_WINDOW')!.t;
-    const t1 = runSim([{ id: 'p1', start: 7, dur: 3 }]).events.find((e) => e.type === 'P1_UNDER_WINDOW')!.t;
+    const t1 = runSim([{ id: 'p1', start: 7.5, dur: 3 }]).events.find((e) => e.type === 'P1_UNDER_WINDOW')!.t;
     expect(t1 - t0).toBeCloseTo(3, 9);
+  });
+});
+
+describe('Човек 1 и дървото (R5)', () => {
+  const count = (events: SimEvent[], type: EventType) => events.filter((e) => e.type === type).length;
+
+  it('без задържания P1_STARTLE на 7.2, без удар и прескачане', () => {
+    const events = simulate([]);
+    expect(events.filter((e) => e.type === 'P1_STARTLE').map((e) => e.t)).toEqual([7.2]);
+    expect(count(events, 'TREE_BONK_P1')).toBe(0);
+    expect(count(events, 'P1_CLIMB_TRUNK')).toBe(0);
+  });
+
+  it('p1 2 сек. от 0 → TREE_BONK_P1, без стряскане и прескачане', () => {
+    const events = simulate([{ id: 'p1', start: 0, dur: 2 }]);
+    expect(count(events, 'TREE_BONK_P1')).toBe(1);
+    expect(count(events, 'P1_STARTLE')).toBe(0);
+    expect(count(events, 'P1_CLIMB_TRUNK')).toBe(0);
+  });
+
+  // Раздел 7.2: задържане 1 сек., започнато в 6.2–7.1, още трае на 7.2.
+  it.each([6.5, 7.1])('p1 1 сек. от %s → не се стряска, нетно закъснение ~0', (start) => {
+    const events = simulate([{ id: 'p1', start, dur: 1 }]);
+    expect(count(events, 'P1_STARTLE')).toBe(0);
+    const t = events.find((e) => e.type === 'P1_UNDER_WINDOW')!.t;
+    expect(Math.abs(t - 8.8)).toBeLessThanOrEqual(0.05);
   });
 });
