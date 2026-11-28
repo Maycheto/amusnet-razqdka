@@ -1,6 +1,7 @@
 // Истинската симулация (раздели 2.2, 2.3, 5.3, 8.2). Засега без логика на обектите.
 import { CARS, DT, T_END } from './config';
 import type { Entity, SimContext } from './entities/entity';
+import { P1 } from './entities/p1';
 import { createStubs } from './entities/stubs';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
 
@@ -53,7 +54,7 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of createStubs()) this.entities.set(e.id, e);
+    for (const e of [new P1(), ...createStubs()]) this.entities.set(e.id, e);
 
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const sim = this;
