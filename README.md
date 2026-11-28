@@ -28,6 +28,7 @@ docker compose up
 | Пускане | `docker compose up` |
 | Спиране | `Ctrl+C`, после `docker compose down` |
 | Тестове | `docker compose exec app npm test` |
+| Lint | `docker compose exec app npm run lint` |
 | Нов пакет | `docker compose exec app npm install <име>` |
 | След `git pull` с нов `package.json` | `docker compose restart app` |
 | Чисто начало | `docker compose down -v`, после `docker compose up --build` |
