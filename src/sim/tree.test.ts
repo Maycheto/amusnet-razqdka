@@ -31,7 +31,8 @@ describe('дърво (раздел 4.3)', () => {
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(90);
     // Замразено: ъгълът е същият в началото и в края на задържането.
-    expect(treeAngle([hold], 6.8)).toBe(mid);
+    // Тикът 6.8 още се обновява, затова началото е 6.8 + 1 тик.
+    expect(treeAngle([hold], 6.8 + 1 / 60)).toBe(mid);
     expect(treeAngle([hold], 7.75)).toBe(mid);
     const t = times(simulate([hold]), 'TREE_IMPACT');
     expect(t).toHaveLength(1);

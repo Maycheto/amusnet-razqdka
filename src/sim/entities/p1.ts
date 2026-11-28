@@ -53,6 +53,7 @@ export class P1 implements Entity {
   private dir: Dir = 'dl';
   private underWindowFired = false;
   private blockedFired = false;
+  private missedFired = false;
 
   // R5: дали вече е видял дървото паднало, дали го е ударило и дали го е прескочил.
   private treeSeenDown = false;
@@ -95,6 +96,11 @@ export class P1 implements Entity {
     // Проверява се преди return-а за замразяване, иначе замразен p1 би видял
     // удара по-късно, когато го пуснат.
     const treeImpact = this.treeFellThisTick(ctx);
+
+    // Автобусът е след p1 в UPDATE_ORDER, така че p1 вижда тръгването тик по-късно.
+    // Пропуснатият автобус е факт, затова се отчита и ако p1 е замразен.
+    const st = this.state;
+    if (ctx.get<Bus>('bus')?.current === 'leave' && st !== 'in_bus' && st !== 'boarding') this.missBus(ctx);
 
     // R1: замразеният не мърда и не пуска събития. lt му също стои.
     if (ctx.isFrozen(this.id)) return;
@@ -153,7 +159,7 @@ export class P1 implements Entity {
         // Ако срещата го е прекъснала и автобусът междувременно е тръгнал.
         if (ctx.get<Bus>('bus')?.current !== 'docked') {
           this.enter('wait_stop', lt);
-          ctx.emit('P1_MISSED_BUS', this.id);
+          this.missBus(ctx);
         } else if (lt - this.stateStart >= CFG.BOARD - EPS) {
           this.enter('in_bus', lt);
           ctx.emit('P1_BOARDED', this.id);
@@ -205,8 +211,15 @@ export class P1 implements Entity {
       this.enter('boarding', lt);
     } else {
       this.enter('wait_stop', lt);
-      ctx.emit('P1_MISSED_BUS', this.id);
+      this.missBus(ctx);
     }
+  }
+
+  // R4: P1_MISSED_BUS най-много веднъж — при тръгване на автобуса без p1 или при стигане на STOP.
+  private missBus(ctx: SimContext): void {
+    if (this.missedFired) return;
+    this.missedFired = true;
+    ctx.emit('P1_MISSED_BUS', this.id);
   }
 
   // Дървото е преди p1 в UPDATE_ORDER, така че в тика на TREE_IMPACT вече е down.

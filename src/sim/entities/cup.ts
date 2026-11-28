@@ -4,17 +4,12 @@ import { GEO, GRANNY, P1 as P1_CFG } from '../config';
 import { dist, toScreen, type RoadPoint } from '../geometry';
 import type { EntityView } from '../types';
 import type { Entity, SimContext } from './entity';
+import type { Boy } from './boy';
 import type { P1 } from './p1';
 import { Puddle } from './puddle';
 
 const EPS = 1e-9;
 const W: RoadPoint = { s: GEO.W_S, q: GEO.LSW };
-
-// Момчето още е stub (be/07), затова onCoffee е по избор.
-interface Boy extends Entity {
-  readonly position: RoadPoint;
-  onCoffee?(): void;
-}
 
 export class Cup implements Entity {
   readonly id = 'cup' as const;
@@ -38,7 +33,7 @@ export class Cup implements Entity {
       p1.interrupt('shake', P1_CFG.SHAKE);
     } else if (boy && dist(boy.position, W) <= GRANNY.HIT_R + EPS) {
       ctx.emit('COFFEE_ON_BOY', this.id);
-      boy.onCoffee?.();
+      boy.onCoffee();
     } else {
       ctx.emit('PUDDLE', this.id);
       ctx.spawn(new Puddle(ctx.t));

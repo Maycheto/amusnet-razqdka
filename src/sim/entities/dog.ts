@@ -1,10 +1,10 @@
 // Кучето (спецификация, раздел 4.7 и R9). Чете само lt('dog').
 // Не следи светофара, не се подхлъзва на локвата и никога не е ударено:
 // колите спират пред него (R10), а то не влиза в лента пред кола.
-import { BALL, CAR, DOG, GEO } from '../config';
+import { BALL, DOG, GEO } from '../config';
 import { dirFromMove, dist, pointAt, toScreen, type RoadPoint } from '../geometry';
 import type { Dir, EntityView } from '../types';
-import type { Cars, Lane } from './cars';
+import { carCovers, type Lane } from './cars';
 import type { Entity, SimContext } from './entity';
 
 export type DogState = 'sit' | 'run' | 'wait_bark' | 'park';
@@ -104,12 +104,7 @@ export class Dog implements Entity {
   }
 }
 
-// R9: тялото на кола в лентата (от предницата LEN назад) в момента покрива s на кучето ± BALL.R.
+// R9: кола е точно пред кучето, ако тялото ѝ покрива s на кучето ± BALL.R.
 function laneBusy(ctx: SimContext, lane: Lane, dogS: number): boolean {
-  const sign = lane === 'D' ? 1 : -1;
-  return (ctx.get<Cars>('cars')?.list ?? []).some((c) => {
-    if (c.lane !== lane) return false;
-    const rear = c.front - sign * CAR.LEN;
-    return Math.max(c.front, rear) >= dogS - BALL.R && Math.min(c.front, rear) <= dogS + BALL.R;
-  });
+  return carCovers(ctx, lane, dogS, BALL.R);
 }

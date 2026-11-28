@@ -10,7 +10,7 @@ import { P2 } from './entities/p2';
 import { Tree } from './entities/tree';
 import { Granny } from './entities/granny';
 import { Dog } from './entities/dog';
-import { createStubs } from './entities/stubs';
+import { Boy } from './entities/boy';
 import type { ActiveId, EntityId, EntityView, EventType, Hold, SimApi, SimEvent, SimState } from './types';
 
 // Раздел 5.3: редът на обновяване в един тик.
@@ -63,7 +63,7 @@ export class Sim implements SimApi {
   constructor({ holdsEnabled = true, maxHolds = 1 }: SimOptions = {}) {
     this.holdsEnabled = holdsEnabled;
     this.maxHolds = maxHolds;
-    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new Dog(), new P2(), new Cars(), ...createStubs()]) {
+    for (const e of [new Tree(), new Granny(), new P1(), new Bus(), this.lightEntity, new Dog(), new P2(), new Cars(), new Boy()]) {
       this.entities.set(e.id, e);
     }
 
@@ -151,9 +151,14 @@ export class Sim implements SimApi {
     this.updateHold();
   }
 
+  // Задържане, започнато в тик S, не засяга update-а в S (S още се брои в lt).
+  // Замразен е в тиковете S+1 … S+dur, т.е. същите dur тика, изместени с един.
+  // Затова HOLD_END (в тик S+dur) идва преди последния замразен тик, а ново задържане
+  // от същия тик замразява от S+dur+1 и двете не се застъпват.
   isFrozen(id: EntityId): boolean {
-    const h = this.current();
-    return h !== undefined && h.id === id;
+    return this.holds.some(
+      (h) => h.id === id && this.tick > h.startTick && (h.durTicks === undefined || this.tick <= h.startTick + h.durTicks),
+    );
   }
 
   // Текущото задържане: натиснато или пуснато, но още не изтекло.
@@ -182,8 +187,9 @@ export class Sim implements SimApi {
   // Докато се задържа: frozen и holdProgress се слагат тук, не във всеки обект.
   private withHold(v: EntityView): EntityView {
     const h = this.current();
-    if (!h || h.id !== v.id) return { ...v, frozen: false, holdProgress: undefined };
-    return { ...v, frozen: true, holdProgress: Math.min(3, (this.tick - h.startTick) / TPS) };
+    const frozen = isActive(v.id) && this.isFrozen(v.id);
+    if (!h || h.id !== v.id) return { ...v, frozen, holdProgress: undefined };
+    return { ...v, frozen, holdProgress: Math.min(3, (this.tick - h.startTick) / TPS) };
   }
 
   // За текущото задържане без endHold dur е колкото би било, ако се пусне сега.
