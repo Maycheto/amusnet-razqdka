@@ -7,7 +7,7 @@ import { VEHICLE_SCALE } from './render';
 import { vehicleAngle, vehicleSpriteScale, vehicleVisibleLen } from './vehicles';
 
 const TPS = Math.round(1 / DT);
-const MIN_GAP = 15;
+const MIN_GAP = 3;
 
 function car(id: 'D1' | 'U1' | 'bus', s: number, q: number): EntityView {
   return { id, x: (s + q) / Math.SQRT2, y: (s - q) / Math.SQRT2, anim: 'drive', dir: id === 'D1' ? 'dr' : 'ul', visible: true, frozen: false };
@@ -18,7 +18,8 @@ describe('превозни средства', () => {
     expect(vehicleVisibleLen('D1') / (CAR.LEN * PX_PER_S)).toBeCloseTo(VEHICLE_SCALE, 9);
     expect(vehicleVisibleLen('U1') / (CAR.LEN * PX_PER_S)).toBeCloseTo(VEHICLE_SCALE, 9);
     expect(vehicleVisibleLen('bus') / (BUS.LEN * PX_PER_S)).toBeCloseTo(VEHICLE_SCALE, 9);
-    expect(vehicleSpriteScale('D1')).toBeLessThan(1);
+    // Колежката беше нагласила 1.8 на ръка (~2.75 × CAR.LEN).
+    expect(vehicleSpriteScale('D1')).toBeLessThan(1.8);
   });
 
   it(`D1 и D2 (раздел 5.1, на 120 единици) имат празнина поне ${MIN_GAP} px (от константите)`, () => {

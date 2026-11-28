@@ -11,6 +11,7 @@ import anchors from '../../../public/assets/anchors.json';
 import { hiddenBehindBuilding, p1BenchProgress, placeOnBg, roadLine, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
+import { entityDepth } from '../depth';
 import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
@@ -371,13 +372,9 @@ export class StreetScene extends Phaser.Scene {
     const scale = this.scaleOf(ent.id);
 
     // 1. Position & Depth
-    // Ground point is (x, y) on bg.png -> origin (0.5, 1) and depth = y.
-    // Превозните средства: центърът им, origin (0.5, 0.5).
-    // Cup stays on top (depth 10000)
-    let depth = pos.y;
-    if (ent.id === 'cup') depth = 10000;
-    if (ent.id === 'puddle') depth = pos.y - 10;
-    if (ent.id === 'granny') depth = 350; // Inside window sill
+    // Ground point is (x, y) on bg.png -> origin (0.5, 1); превозните средства: центърът, origin (0.5, 0.5).
+    // Depth: по-голям y = по-отпред (depth.ts).
+    const depth = entityDepth(ent.id, pos);
 
     // Frozen subtle wobble
     let renderX = pos.x;
