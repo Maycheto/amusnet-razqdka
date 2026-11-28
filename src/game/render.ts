@@ -5,11 +5,27 @@
 
 import type { Dir, EntityId } from '../sim/types';
 
-// Под какъв ъгъл (градуси, по часовника) е надлъжната ос на превозните средства в спрайтовете.
-// Нарисувани са по-полегато от пътя: при 36° завъртането спрямо лентата (~48° след bgTransform)
-// излиза около +12°, колкото колежката е нагласила на ръка спрямо нарисуваните ленти.
-// Колелата сами са около 24°, но при пълно завъртане каросерията изглежда наклонена.
-export const VEHICLE_SPRITE_AXIS_DEG = 36;
+export type VehicleId = 'bus' | 'D0' | 'D1' | 'D2' | 'D3' | 'D4' | 'U1';
+
+// Видимата дължина на превозното средство по лентата на фона спрямо дължината му в симулацията
+// (CAR.LEN, BUS.LEN), общо за всички. Мащабът на всеки спрайт се смята от него (vehicles.ts).
+// По-голямо от 1, за да не изглеждат колите като играчки; D1 и D2 пак не се застъпват.
+export const VEHICLE_SCALE = 1.35;
+
+// Под какъв ъгъл (градуси, по часовника) е надлъжната ос в спрайта. Завъртането е LANE_DEG минус него.
+// Колите: 36° → около +12°, колкото колежката е нагласила на ръка (колелата им са ~24°, но при
+// пълно завъртане каросерията изглежда наклонена).
+// Автобусът: колелата и жълтата лента са под 23.2°, а десният бордюр около спирката е под 42.2°
+// (измерено на bg.png). 29° → завъртане ~19°, т.е. колелата са успоредни на бордюра.
+export const VEHICLE_SPRITE_AXIS_DEG: Record<VehicleId, number> = {
+  D0: 36, D1: 36, D2: 36, D3: 36, D4: 36, U1: 36, bus: 29,
+};
+
+// Дължина на непрозрачните пиксели на drive_*.png по оста от VEHICLE_SPRITE_AXIS_DEG, в px на спрайта.
+// Измерена веднъж от PNG-тата; при нов спрайт се мери наново.
+export const VEHICLE_SPRITE_LEN: Record<VehicleId, number> = {
+  D0: 94.6, D1: 94.6, D2: 94.6, D3: 94.6, D4: 94.6, U1: 90.5, bus: 211.0,
+};
 
 export interface StripDef {
   key: string; // Phaser texture key e.g. "p1_walk_dl"
@@ -26,7 +42,7 @@ export interface KindMeta {
   placeholderColor: number;
   isVehicle: boolean;
   defaultAnim: string;
-  scale: number; // Render scaling factor
+  scale: number; // Render scaling factor (за превозните средства не се ползва, виж vehicles.ts)
 }
 
 export const KIND_META: Record<string, KindMeta> = {

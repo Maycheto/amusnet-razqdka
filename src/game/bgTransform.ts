@@ -2,7 +2,7 @@
 // Без Phaser, за да върви тестът в node.
 import bgAnchors from '../../public/assets/bg-anchors.json';
 import anchors from '../../public/assets/anchors.json';
-import { GRANNY } from '../sim/config';
+import { BUS, CAR, GRANNY } from '../sim/config';
 import type { EntityView, SimState } from '../sim/types';
 
 export interface Point {
@@ -30,6 +30,24 @@ export function simToBg(x: number, y: number): Point {
 // Посоката на лентите след трансформацията, в градуси (y надолу, по часовника).
 // В симулацията оста s е (1, 1) на екрана, т.е. 45°. Тук е ~48°.
 export const LANE_DEG = (Math.atan2(BG_AFFINE.d + BG_AFFINE.e, BG_AFFINE.a + BG_AFFINE.b) * 180) / Math.PI;
+
+// Колко px на фона е една единица s (по лентата).
+export const PX_PER_S = Math.hypot(BG_AFFINE.a + BG_AFFINE.b, BG_AFFINE.d + BG_AFFINE.e) / Math.SQRT2;
+
+// Превозните средства: view.x, view.y е предницата. В лента D карат към +s, в U (U1 и автобусът) към −s.
+const VEHICLE_DIR: Partial<Record<EntityView['id'], 1 | -1>> = {
+  D0: 1, D1: 1, D2: 1, D3: 1, D4: 1, U1: -1, bus: -1,
+};
+
+// Средата между предницата и задницата (предница минус LEN по посоката на лентата), в sim координати.
+export function vehicleCenter(view: EntityView): Point | null {
+  const dir = VEHICLE_DIR[view.id];
+  if (!dir) return null;
+  const half = (view.id === 'bus' ? BUS.LEN : CAR.LEN) / 2;
+  // Назад по s с half: (x, y) се местят с half/√2 по двете оси (раздел 3.1).
+  const d = (dir * half) / Math.SQRT2;
+  return { x: view.x - d, y: view.y - d };
+}
 
 // Елементи, които се рисуват спрямо фона, а не там, където ги слага симулацията.
 // Само за рендера: хитбоксът и кръгът за задържане са там, където е спрайтът.
@@ -87,6 +105,8 @@ function cupArc(k: number): Point {
 }
 
 export function placeOnBg(view: EntityView, state: SimState, ctx: PlaceCtx): Placed {
+  const center = vehicleCenter(view);
+  if (center) return simToBg(center.x, center.y);
   switch (view.id) {
     case 'granny': {
       const { x, y } = bgAnchors.GRANNY_WINDOW;

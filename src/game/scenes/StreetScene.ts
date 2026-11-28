@@ -8,13 +8,14 @@ import Phaser from 'phaser';
 import type { ActiveId, EntityId, EntityView, SimApi, SimEvent, SimState } from '../../sim/types';
 import { createSim } from '../../createSim';
 import anchors from '../../../public/assets/anchors.json';
-import { LANE_DEG, p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
+import { p1BenchProgress, placeOnBg, simToBg, type PlaceCtx, type Placed } from '../bgTransform';
 import { frameBounds, pickHit, type HitCandidate, type Rect } from '../hitTest';
 import { holdRingProgress, HoldInput } from '../holdInput';
 import { entityLook, TINT_FROZEN } from '../look';
 import { meetBubblePos, nextMeetBubble, type MeetBubble } from '../meetBubble';
 import { StarStore } from '../StarStore';
-import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture, VEHICLE_SPRITE_AXIS_DEG } from '../render';
+import { AVAILABLE_STRIPS, KIND_META, resolveEntityTexture } from '../render';
+import { isVehicle, vehicleAngle, vehicleSpriteScale } from '../vehicles';
 import { EventLog } from '../ui/EventLog';
 import { HoldRing } from '../ui/HoldRing';
 import { StarsPanel } from '../ui/StarsPanel';
@@ -24,8 +25,6 @@ const FIXED_DT = 1000 / 60; // 60 ticks per simulated second
 const ACTIVE_IDS = new Set<string>(['p1', 'tree', 'granny', 'bus', 'p2', 'dog']);
 // Запас около непрозрачната част на кадъра за клик и hover, в px на екрана.
 const HIT_PAD = 6;
-// Завъртане на превозните средства: посоката на лентата върху фона минус оста им в спрайта.
-const VEHICLE_ANGLE = LANE_DEG - VEHICLE_SPRITE_AXIS_DEG;
 
 interface SpriteRecord {
   sprite: Phaser.GameObjects.Sprite;
@@ -318,7 +317,8 @@ export class StreetScene extends Phaser.Scene {
     };
 
     const isActive = ACTIVE_IDS.has(ent.id);
-    const scale = meta.scale ?? 2.0;
+    const scale = this.scaleOf(ent.id);
+    const oy = this.originYOf(ent.id);
 
     // Try resolving texture
     const { textureKey } = resolveEntityTexture(ent.id, ent.anim, ent.dir, this.loadedKeys);
@@ -329,12 +329,12 @@ export class StreetScene extends Phaser.Scene {
 
     if (textureKey && this.textures.exists(textureKey)) {
       sprite = this.add.sprite(x, y, textureKey)
-        .setOrigin(0.5, 1)
+        .setOrigin(0.5, oy)
         .setScale(scale);
     } else {
       placeholder = this.add
         .rectangle(x, y, meta.frameWidth * scale, meta.frameHeight * scale, meta.placeholderColor, 0.85)
-        .setOrigin(0.5, 1)
+        .setOrigin(0.5, oy)
         .setStrokeStyle(1, 0x000000);
 
       placeholderLabel = this.add
@@ -347,7 +347,7 @@ export class StreetScene extends Phaser.Scene {
         })
         .setOrigin(0.5);
 
-      sprite = this.add.sprite(x, y, '__MISSING').setOrigin(0.5, 1).setVisible(false);
+      sprite = this.add.sprite(x, y, '__MISSING').setOrigin(0.5, oy).setVisible(false);
     }
 
     const ring = isActive ? new HoldRing(this) : null;
@@ -357,10 +357,11 @@ export class StreetScene extends Phaser.Scene {
 
   private updateRecord(rec: SpriteRecord, ent: EntityView, pos: Placed): void {
     const meta = KIND_META[ent.id];
-    const scale = meta?.scale ?? 2.0;
+    const scale = this.scaleOf(ent.id);
 
     // 1. Position & Depth
-    // Ground point is (x, y) on bg.png -> origin (0.5, 1) and depth = y
+    // Ground point is (x, y) on bg.png -> origin (0.5, 1) and depth = y.
+    // Превозните средства: центърът им, origin (0.5, 0.5).
     // Cup stays on top (depth 10000)
     let depth = pos.y;
     if (ent.id === 'cup') depth = 10000;
@@ -402,9 +403,9 @@ export class StreetScene extends Phaser.Scene {
     }
 
     // 3. Rotation (vehicles tilted clockwise to match road slope, tree topples, ball rolls)
-    if (meta?.isVehicle) {
-      rec.sprite.setAngle(VEHICLE_ANGLE);
-      rec.placeholder?.setAngle(VEHICLE_ANGLE);
+    if (isVehicle(ent.id)) {
+      rec.sprite.setAngle(vehicleAngle(ent.id));
+      rec.placeholder?.setAngle(vehicleAngle(ent.id));
     } else if (pos.angle !== undefined) {
       rec.sprite.setAngle(pos.angle);
       rec.placeholder?.setAngle(pos.angle);
@@ -419,9 +420,19 @@ export class StreetScene extends Phaser.Scene {
 
     // 5. HoldRing gauge
     if (rec.ring) {
-      const hh = ((meta?.frameHeight ?? 64) * scale) / 2;
+      // Над средата на героя; при превозните средства (origin в центъра) — в центъра.
+      const hh = isVehicle(ent.id) ? 0 : ((meta?.frameHeight ?? 64) * scale) / 2;
       rec.ring.update(pos.x, pos.y, hh, holdRingProgress(ent), true);
     }
+  }
+
+  // Превозните средства: мащаб от vehicles.ts (видима дължина VEHICLE_SCALE × LEN), origin в центъра.
+  private scaleOf(id: EntityId): number {
+    return isVehicle(id) ? vehicleSpriteScale(id) : (KIND_META[id]?.scale ?? 2.0);
+  }
+
+  private originYOf(id: EntityId): number {
+    return isVehicle(id) ? 0.5 : 1;
   }
 
   private applyLook(rec: SpriteRecord): void {
