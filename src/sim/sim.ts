@@ -20,6 +20,13 @@ export const UPDATE_ORDER = [
   'tree', 'granny', 'cup', 'p1', 'boy', 'ball', 'bus', 'dog', 'p2', 'cars', 'meet',
 ] as const;
 
+// Събитието, което дава всяка звезда (раздел 7).
+const STAR_OF: Partial<Record<EventType, keyof SimState['stars']>> = {
+  COFFEE_ON_P1: 'hair',
+  CRASH: 'crash',
+  MEET: 'meet',
+};
+
 const ACTIVE_IDS: readonly ActiveId[] = ['p1', 'tree', 'granny', 'bus', 'p2', 'dog'];
 
 // Времето се пази в цели тикове, никога t += DT, защото натрупаната грешка
@@ -54,6 +61,7 @@ export class Sim implements SimApi {
   };
   private readonly holds: HoldTicks[] = [];
   private met = false;
+  private readonly starGiven = new Set<keyof SimState['stars']>();
   private events: SimEvent[] = [];
 
   private readonly holdsEnabled: boolean;
@@ -232,6 +240,12 @@ export class Sim implements SimApi {
 
   private emit(type: EventType, id?: EntityId): void {
     this.events.push(id === undefined ? { t: this.t, type } : { t: this.t, type, id });
+    // STAR веднага след събитието, което дава звездата. Всяка най-много веднъж на пускане.
+    const star = STAR_OF[type];
+    if (star && !this.starGiven.has(star)) {
+      this.starGiven.add(star);
+      this.events.push({ t: this.t, type: 'STAR' });
+    }
   }
 }
 
